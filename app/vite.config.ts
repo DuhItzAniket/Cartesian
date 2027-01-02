@@ -14,6 +14,7 @@ const webPolicy = [
   "connect-src 'self'",
   "style-src 'self'",
   "img-src 'self'",
+  "font-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -36,12 +37,14 @@ export default defineConfig(({ mode }) => {
     base: "./",
     plugins: [svelte(), ...(target === "web" ? [addPolicy] : [])],
     // The application contains no WebAssembly, and the web version no call of native commands.
-    resolve: { alias: { "#engine": here(`./src/engine/for-${target}.ts`) } },
+    resolve: {
+      alias: { "#engine": here(`./src/engine/for-${target}.ts`), "#files": here(`./src/files/for-${target}.ts`), "#system": here(`./src/system/for-${target}.ts`) },
+    },
     worker: { format: "es" },
     build: {
       outDir: `dist/${target}`,
       emptyOutDir: true,
-      target: ["chrome107", "safari16", "firefox113"],
+      target: ["chrome109", "safari16", "firefox113"],
       assetsInlineLimit: 0,
       modulePreload: { polyfill: false },
     },

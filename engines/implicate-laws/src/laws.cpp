@@ -119,15 +119,25 @@ private:
     size_t at_ = 0;
 };
 
-std::string shortest(double value) {
+std::string shortest(double value, int digits = 6) {
     char buffer[40];
-    std::snprintf(buffer, sizeof buffer, "%.6g", value);
+    std::snprintf(buffer, sizeof buffer, "%.*g", digits, value);
     return buffer;
 }
 
 std::string shorter(double value) {
     char buffer[40];
     std::snprintf(buffer, sizeof buffer, "%.3g", value);
+    return buffer;
+}
+
+// As few digits as are needed, at least 6, until the text reads back to a number closer than `error`; to the same number for 0.
+std::string lossless(double value, double error = 0.0) {
+    char buffer[40];
+    for (int digits = 6; digits <= 17; ++digits) {
+        std::snprintf(buffer, sizeof buffer, "%.*g", digits, value);
+        if (std::abs(std::strtod(buffer, nullptr) - value) <= error) break;
+    }
     return buffer;
 }
 
@@ -228,13 +238,26 @@ double power(double u, int n) {
     return n < 0 ? 1.0 / out : out;
 }
 
-// Printed law: text that the formula reader of the application accepts.
-std::string print_sum(const Sum& terms, const double* c, const std::string& x);
+// Constants with 6 digits or as many as are wanted, with all digits, or as {0}, {1} and so on, their places in the list of constants.
+enum class Style { usual, precise, letters };
+
+struct Pen {
+    const double* c;
+    Style style = Style::usual;
+    int digits = 6;  // of the usual style
+
+    std::string number(double value) const { return style == Style::precise ? lossless(value) : shortest(value, digits); }
+    std::string constant(int index) const { return style == Style::letters ? "{" + std::to_string(index) + "}" : number(c[index]); }
+};
+
+// Printed law: text that the formula reader of the application accepts, if its constants are numbers.
+std::string print_sum(const Sum& terms, const Pen& pen, const std::string& x);
 
 // negative: the sign that a sine gives away, sin(-2*x) = -sin(2*x)
-std::string print_factor(const Factor& f, const double* c, const std::string& x, bool& negative) {
+std::string print_factor(const Factor& f, const Pen& pen, const std::string& x, bool& negative) {
+    const double* c = pen.c;
     if (is_variable(f.base)) return f.base == Base::x ? x : "y";
-    if (f.base == Base::sin || f.base == Base::cos) {
+    if ((f.base == Base::sin || f.base == Base::cos) && pen.style != Style::letters) {
         const Term& first = f.inner[0];
         const bool flip = first.index >= 0 && c[first.index] < 0.0 && std::all_of(f.inner.begin(), f.inner.end(), [](const Term& t) { return t.index >= 0; });
         Vector turned;  // the coefficients of this sum; those further inside do not change
@@ -244,30 +267,31 @@ std::string print_factor(const Factor& f, const double* c, const std::string& x,
         for (size_t i = 0; i < f.inner.size(); ++i) {
             Term single = f.inner[i];
             single.index = -1;
-            const std::string body = single.factors.empty() ? "" : print_sum({single}, c, x);
-            const std::string size = shortest(std::abs(turned[i]));
+            const std::string body = single.factors.empty() ? "" : print_sum({single}, pen, x);
+            const std::string size = pen.number(std::abs(turned[i]));
             text += i ? (std::signbit(turned[i]) ? " - " : " + ") : (std::signbit(turned[i]) ? "-" : "");
             text += body.empty() ? size : f.inner[i].index < 0 ? body : size + "*" + body;
         }
         return (f.base == Base::sin ? "sin(" : "cos(") + text + ")";
     }
-    if (f.base == Base::sum) return "(" + print_sum(f.inner, c, x) + ")";
+    if (f.base == Base::sum) return "(" + print_sum(f.inner, pen, x) + ")";
     if (f.base == Base::exp && f.inner.size() == 1 && f.inner[0].factors.size() == 1) {
         const Factor& g = f.inner[0].factors[0];  // exp(a*ln(x)) is x^a
         if (g.base == Base::ln && g.exponent == 1 && g.inner.size() == 1 && g.inner[0].index < 0 && f.inner[0].index >= 0 &&
             g.inner[0].factors.size() == 1 && g.inner[0].factors[0].base == Base::x && g.inner[0].factors[0].exponent == 1 && f.exponent == 1)
-            return x + "^(" + shortest(c[f.inner[0].index]) + ")";
+            return x + "^(" + pen.constant(f.inner[0].index) + ")";
     }
     std::string name;
     for (const auto& [text, base] : kBases)
         if (base == f.base) name = text;
-    return name + "(" + print_sum(f.inner, c, x) + ")";
+    return name + "(" + print_sum(f.inner, pen, x) + ")";
 }
 
-std::string print_sum(const Sum& terms, const double* c, const std::string& x) {
+std::string print_sum(const Sum& terms, const Pen& pen, const std::string& x) {
     std::string out;
     for (const Term& t : terms) {
-        const double value = t.index < 0 ? 1.0 : c[t.index];
+        const bool letter = pen.style == Style::letters && t.index >= 0;
+        const double value = t.index < 0 || letter ? 1.0 : pen.c[t.index];
         std::string above, below;
         int divisors = 0;
         bool negative = std::signbit(value);
@@ -275,10 +299,10 @@ std::string print_sum(const Sum& terms, const double* c, const std::string& x) {
             std::string& side = f.exponent > 0 ? above : below;
             divisors += static_cast<int>(f.exponent < 0);
             if (!side.empty()) side += "*";
-            side += print_factor(f, c, x, negative);
+            side += print_factor(f, pen, x, negative);
             if (std::abs(f.exponent) != 1) side += "^" + std::to_string(std::abs(f.exponent));
         }
-        const std::string size = shortest(std::abs(value));
+        const std::string size = letter ? pen.constant(t.index) : pen.number(std::abs(value));
         if (t.index >= 0 || above.empty()) above = above.empty() ? size : size + "*" + above;
         if (!below.empty()) above += divisors > 1 ? "/(" + below + ")" : "/" + below;
         if (out.empty()) {
@@ -758,6 +782,11 @@ TreeKind read_trees(Words& words, bool equation) {
 // Results
 // ---------------------------------------------------------------------------------------------------------------------
 
+// Further texts of a law for measured pairs; cartesian_laws_text describes them.
+struct Texts {
+    std::string shown, precise, letters;
+};
+
 struct Law {
     std::string structure, origin, formula;
     double score = 0.0, misfit = 0.0, log_prior = 0.0, explained = kNaN, chi_squared = kNaN;
@@ -767,6 +796,8 @@ struct Law {
     const Tree* tree = nullptr;   // trees: only while the result is made
     std::vector<int> structure_terms;  // trajectories
     Vector fitted;                // the constants in the units of the fit; trajectories: q(0), p(0) and the constants
+    Texts texts;
+    Sum terms;                    // measured pairs: for the deviations of the points
 };
 
 struct Options {
@@ -806,6 +837,7 @@ struct cartesian_laws_result {
     int suspect = -1;              // measured pairs: the point without which another law or a much better fit would result
     double suspect_x = 0.0, suspect_y = 0.0;
     std::string suspect_structure, suspect_formula;
+    Texts suspect_texts;
     bool described = false;
     std::string notice, json;
 };
@@ -881,6 +913,29 @@ void write_notice(Result& r) {
     if (r.close > 1)
         say(std::string("The data do not separate ") + (r.more_close ? "at least " : "the first ") + std::to_string(r.close) + " laws." +
             (static_cast<size_t>(r.close) > r.laws.size() ? " The list has " + std::to_string(r.laws.size()) + "." : ""));
+}
+
+// The conditions of the sentences, each for itself: a later one is set although only the gravest is said.
+unsigned signs_of(const Result& r) {
+    if (r.laws.empty()) return CARTESIAN_LAWS_NONE;
+    const Law& first = r.laws[0];
+    const bool measured = r.kind == "measured", poor = first.explained < kPoor;
+    const std::array<std::pair<bool, unsigned>, 11> all{{
+        {r.excess > kAlarm, CARTESIAN_LAWS_EXCESS},
+        {r.beyond_rounding, CARTESIAN_LAWS_BEYOND_ROUNDING},
+        {!measured && poor, CARTESIAN_LAWS_UNEXPLAINED},
+        {r.pattern > kAlarm, CARTESIAN_LAWS_PATTERN},
+        {measured && first.structure == "C", CARTESIAN_LAWS_CONSTANT},
+        {measured && first.structure != "C" && poor, CARTESIAN_LAWS_LITTLE_EXPLAINED},
+        {r.few_points > 0, CARTESIAN_LAWS_FEW_POINTS},
+        {r.close > 1, CARTESIAN_LAWS_NOT_SEPARATED},
+        {r.close > 1 && r.more_close, CARTESIAN_LAWS_MORE_CLOSE},
+        {r.suspect >= 0, CARTESIAN_LAWS_SUSPECT},
+        {r.suspect >= 0 && r.suspect_structure == first.structure, CARTESIAN_LAWS_SUSPECT_SAME},
+    }};
+    unsigned out = 0;
+    for (const auto& [holds, sign] : all) out |= holds ? sign : 0U;
+    return out;
 }
 
 std::unique_ptr<Result> conclude(std::unique_ptr<Result> out) {
@@ -2068,11 +2123,43 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
         for (int i = 0; i < tree.outer; ++i) c[static_cast<size_t>(i)] *= last.sy;
         return c;
     };
-    const auto printed = [&](const Tree& tree, const Vector& constants) {
-        std::string out = print_sum(tree.terms, constants.data(), variable) + (kind == Kind::curve ? " = 0" : "");
+    const auto in_x = [&](std::string text) {  // |x| is x for data without a negative x
         if (positive)
-            for (size_t at; (at = out.find("abs(x)")) != std::string::npos;) out.replace(at, 6, "x");
-        return out;
+            for (size_t at; (at = text.find("abs(x)")) != std::string::npos;) text.replace(at, 6, "x");
+        return text;
+    };
+    const auto printed = [&](const Tree& tree, const Vector& constants) {
+        return in_x(print_sum(tree.terms, {constants.data()}, variable) + (kind == Kind::curve ? " = 0" : ""));
+    };
+    // The same with enough digits for a curve that does not move. Six are too few for a small change of a large y, as 10000123 + 2*sin(x),
+    // and where large terms cancel: more are taken until no point of the curve moves by more than a tenth of the misfit or 1e-5 of the range of y.
+    const auto further_texts = [&](const Tree& tree, const Vector& constants, double misfit) {
+        const double size = std::abs(fitter.offset);
+        const auto shifted = [&](double error) {
+            return size == 0.0 ? "x" : std::string("(x ") + (fitter.offset < 0.0 ? "+ " : "- ") + lossless(size, error) + ")";
+        };
+        Arena arena(last.n);
+        const auto values = [&](const Vector& c, const Vector& at) {
+            Vector out(at.size());
+            sum_value(tree.terms, c.data(), at.data(), nullptr, false, arena, out.data());
+            return out;
+        };
+        const Vector wanted = values(constants, last.x());
+        const double range = last.range_of_y() * last.sy;
+        const double allowed = std::max(0.1 * misfit, range > 0.0 ? 1e-5 * range : 1e-6 * std::abs(wanted[0]));
+        int digits = 6;
+        double error = 1e-6 * fitter.sx;
+        for (; digits < 17; ++digits, error *= 0.1) {
+            Vector c = constants, at = last.x();
+            for (double& v : c) v = std::strtod(shortest(v, digits).c_str(), nullptr);
+            const double moved = (fitter.offset < 0.0 ? -1.0 : 1.0) * (size - std::strtod(lossless(size, error).c_str(), nullptr));
+            for (double& v : at) v += moved;
+            const Vector found = values(c, at);
+            if (std::equal(found.begin(), found.end(), wanted.begin(), [&](double a, double b) { return std::abs(a - b) <= allowed; })) break;
+        }
+        const std::string near = shifted(error), same = shifted(0.0);
+        return Texts{in_x(print_sum(tree.terms, {constants.data(), Style::usual, digits}, near)), in_x(print_sum(tree.terms, {constants.data(), Style::precise}, same)),
+                     in_x(print_sum(tree.terms, {constants.data(), Style::letters}, same))};
     };
     std::vector<Law> laws;
     for (Found& f : found) {
@@ -2145,9 +2232,17 @@ std::unique_ptr<Result> rank_trees(const TreeKind& data, Kind kind, const std::s
                 out->suspect_y = y[index];
                 out->suspect_structure = tree.name;
                 out->suspect_formula = printed(tree, in_units(tree, c));
+                out->suspect_texts = further_texts(tree, in_units(tree, c), 0.0);
+                out->suspect_texts.letters.clear();  // its constants are not part of the result
             }
         }
-        for (Law& law : out->laws) law.tree = nullptr;
+        for (Law& law : out->laws) {
+            if (!benchmark) {
+                law.texts = further_texts(*law.tree, law.constants, law.misfit);
+                law.terms = law.tree->terms;
+            }
+            law.tree = nullptr;
+        }
     }
     return conclude(std::move(out));
 }
@@ -2325,6 +2420,40 @@ const char* cartesian_laws_notice(const cartesian_laws_result* result) { return 
 double cartesian_laws_offset(const cartesian_laws_result* result) { return result ? result->offset : 0.0; }
 int cartesian_laws_fitted(const cartesian_laws_result* result) { return result ? result->fitted : 0; }
 int cartesian_laws_unused_proposals(const cartesian_laws_result* result) { return result ? result->unused : 0; }
+
+unsigned cartesian_laws_signs(const cartesian_laws_result* result) {
+    if (!result) return CARTESIAN_LAWS_NONE;
+    return signs_of(*result);
+}
+
+const char* cartesian_laws_text(const cartesian_laws_result* result, int index, int text) {
+    if (!result || index < -1 || index >= cartesian_laws_count(result)) return "";
+    const Texts& texts = index < 0 ? result->suspect_texts : result->laws[static_cast<size_t>(index)].texts;
+    switch (text) {
+        case CARTESIAN_LAWS_SHOWN: return texts.shown.c_str();
+        case CARTESIAN_LAWS_PRECISE: return texts.precise.c_str();
+        case CARTESIAN_LAWS_LETTERS: return texts.letters.c_str();
+        default: return "";
+    }
+}
+
+int cartesian_laws_residuals(const cartesian_laws_result* result, int index, int n, const double* x, const double* y, const double* sigma, double* residuals) {
+    if (!x || !y || !residuals || n < 1 || n > kMaxPoints || index < 0 || index >= cartesian_laws_count(result)) return 0;
+    const Law& law = result->laws[static_cast<size_t>(index)];
+    if (law.terms.empty()) return 0;
+    try {
+        const size_t count = static_cast<size_t>(n);
+        Vector shifted(x, x + count), value(count);
+        for (double& v : shifted) v -= result->offset;
+        Arena arena(count);
+        sum_value(law.terms, law.constants.data(), shifted.data(), nullptr, false, arena, value.data());
+        for (size_t i = 0; i < count; ++i) residuals[i] = (y[i] - value[i]) / (sigma ? sigma[i] : 1.0);
+        return 1;
+    } catch (const std::exception&) {  // no memory
+        return 0;
+    }
+}
+
 const char* cartesian_laws_json(const cartesian_laws_result* result) { return result ? result->json.c_str() : "null"; }
 void cartesian_laws_result_free(cartesian_laws_result* result) { delete result; }
 

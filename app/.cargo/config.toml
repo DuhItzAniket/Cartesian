@@ -1,0 +1,10 @@
+# The C runtime and the C++ library become part of the program. Otherwise Windows would ask for
+# msvcp140.dll, which a computer without the Visual C++ package does not have.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# The oldest iOS of the application, as in src-tauri/tauri.conf.json. Without it the C++ files would be
+# compiled for the newest iOS that the installed Xcode knows, and could use functions of its C++ library
+# that older devices do not have. A value from outside, for example from Xcode, comes first.
+[env]
+IPHONEOS_DEPLOYMENT_TARGET = "16.0"

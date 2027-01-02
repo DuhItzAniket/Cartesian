@@ -12,13 +12,23 @@ export interface Size {
   readonly height: number;
 }
 
-/** Half of the shorter side of the first view, in units. */
-const FIRST_REACH = 4.8;
 const NARROWEST = 1e-9;
 const WIDEST = 1e9;
 
-export function firstCamera(size: Size): Camera {
-  return { x: 0, y: 0, unitsPerPixel: (2 * FIRST_REACH) / Math.min(size.width, size.height) };
+/** The view of a new project: x from -5 to 5 on a wide plot, from -4.2 to 4.2 on a phone. */
+export function firstCamera({ width, height }: Size): Camera {
+  const reach = width >= 500 ? 5 : 4.2;
+  return { x: 0, y: 0, unitsPerPixel: (2 * reach) / Math.min(width, 1.25 * height) };
+}
+
+/** The camera that shows the whole rectangle, with a margin as a share of it. */
+export function cameraOn(view: View, size: Size, margin = 0): Camera {
+  const units = Math.max((view.xMax - view.xMin) / size.width, (view.yMax - view.yMin) / size.height) * (1 + 2 * margin);
+  return {
+    x: (view.xMin + view.xMax) / 2,
+    y: (view.yMin + view.yMax) / 2,
+    unitsPerPixel: Math.min(WIDEST / size.width, Math.max(NARROWEST / size.width, units)),
+  };
 }
 
 export function viewOf(camera: Camera, size: Size): View {
@@ -36,14 +46,17 @@ export function sameView(a: View, b: View): boolean {
   return a.xMin === b.xMin && a.xMax === b.xMax && a.yMin === b.yMin && a.yMax === b.yMax;
 }
 
-/** The view in words, with as many digits as its width needs. */
+/** Both ends of a range with as many digits as its width needs. */
+export function endsOf(lo: number, hi: number): [string, string] {
+  const decimals = Math.min(20, Math.max(0, 2 - Math.floor(Math.log10(hi - lo))));
+  const text = (v: number) => String(Number(v.toFixed(decimals)) + 0).replaceAll("-", "\u2212");
+  return [text(lo), text(hi)];
+}
+
+/** The view in words. */
 export function rangeText({ xMin, xMax, yMin, yMax }: View): string {
-  const range = (lo: number, hi: number) => {
-    const decimals = Math.min(20, Math.max(0, 2 - Math.floor(Math.log10(hi - lo))));
-    const [from, to] = [lo, hi].map((v) => String(Number(v.toFixed(decimals)) + 0));
-    return `from ${from} to ${to}`;
-  };
-  return `x ${range(xMin, xMax)}, y ${range(yMin, yMax)}`;
+  const [x, y] = [endsOf(xMin, xMax), endsOf(yMin, yMax)];
+  return `x from ${x[0]} to ${x[1]}, y from ${y[0]} to ${y[1]}`;
 }
 
 /** Moves the picture by a distance in pixels. */
@@ -82,7 +95,7 @@ export function label(value: number, step: number): string {
   if (Math.abs(value) < step / 2) return "0";
   if (Math.abs(value) >= 1e6 || step < 1e-5) {
     const digits = Math.max(0, Math.floor(Math.log10(Math.abs(value))) - Math.floor(Math.log10(step)));
-    return value.toExponential(Math.min(digits, 15)).replace("-", "\u2212").replace("e+", "e");
+    return value.toExponential(Math.min(digits, 15)).replaceAll("-", "\u2212").replace("e+", "e");
   }
   const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   return value.toFixed(decimals).replace("-", "\u2212");

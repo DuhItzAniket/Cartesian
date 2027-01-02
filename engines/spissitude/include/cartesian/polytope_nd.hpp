@@ -11,8 +11,8 @@
 #include <vector>
 
 /// Convex polytopes in any dimension: the regular simplex, the cube and the cross-polytope with all their faces,
-/// rotations in any plane, slices by hyperplanes and projections to three dimensions. polytope4d.hpp has the further
-/// regular polytopes of four dimensions.
+/// rotations in any plane, slices by hyperplanes and projections to three dimensions. regular_polytopes4.hpp adds the
+/// further regular polytopes of four dimensions.
 namespace cartesian::spissitude {
 
 /// A convex polytope given by its faces: vertices (dimension 0), edges, ..., facets (dimension d - 1) and the body.
@@ -430,17 +430,26 @@ namespace detail {
 
 } // namespace detail
 
+/// More faces must be stored to answer.
+struct FaceNotStored : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+
 /// The slice { x in P : x . normal / |normal| = offset } as a polytope in the coordinates of the hyperplane, that is, in
 /// one dimension less. The coordinates are those of the first n - 1 axes after the rotation that turns the normal into the
 /// last axis; for that axis itself they are unchanged.
 ///
+/// Vertices closer to the hyperplane than `eps` times the size of P count as lying in it. The default suits exact input. If
+/// angles or offsets were rounded, eps must be larger than their error, or a corner that was meant to lie in the hyperplane
+/// is cut off, and the slice gets several corners in its place.
+///
 /// Which faces the slice has is decided by the sides of the vertices alone: a face with vertices on both sides gives a
 /// face of one dimension less, and a face in the hyperplane is kept. If the hyperplane only touches P, the result is the
 /// touching face, with its lower dimension; if it misses P, the result is empty. Throws std::runtime_error if the
-/// sides contradict each other. This was seen only for bodies about as flat as the tolerance, 1e-12 to 1e-6 of their size.
+/// sides contradict each other, and FaceNotStored if P is touched in a face of more dimensions than are stored. This was seen only for bodies about as flat as the tolerance, 1e-12 to 1e-6 of their size.
 [[nodiscard]] inline PolytopeN slice(const PolytopeN& p, std::span<const double> normal, double offset, double eps = 1e-12) {
-    if (normal.size() != p.space || p.space < 2 || !std::isfinite(offset) || !(eps >= 0.0 && eps <= 1e-10)) {
-        throw std::invalid_argument("slice: a normal with one entry per axis, a finite offset and 0 <= eps <= 1e-10 are needed");
+    if (normal.size() != p.space || p.space < 2 || !std::isfinite(offset) || !(eps >= 0.0 && eps <= 1e-6)) {
+        throw std::invalid_argument("slice: a normal with one entry per axis, a finite offset and 0 <= eps <= 1e-6 are needed");
     }
     const size_t n = p.space;
     const std::vector<double> a = PolytopeN::unit(normal);
@@ -578,14 +587,81 @@ namespace detail {
     } else {
         // The hyperplane touches P: the result is the largest face in it.
         out.dimension = out.complete_to();
-        if (out.dimension == p.complete_to() && !p.complete()) {
-            throw std::invalid_argument("slice: the touching face has more dimensions than the stored faces");
+        // If all facets are stored, no larger face exists that could have been overlooked.
+        if (out.dimension == p.complete_to() && p.complete_to() < p.dimension - 1) {
+            throw FaceNotStored("slice: the touching face has more dimensions than the stored faces");
         }
     }
     if (!out.consistent()) {
         throw std::runtime_error("slice: the hyperplane nearly contains a face; move or turn it slightly");
     }
     return out;
+}
+
+// ============================================================================
+// Solids in three dimensions
+// ============================================================================
+
+/// 2-face `f` of a solid in three dimensions in the order of its boundary, counter-clockwise seen from outside.
+[[nodiscard]] inline std::vector<uint32_t> outward_polygon(const PolytopeN& p, size_t f, const std::array<double, 3>& inner) {
+    auto polygon = p.polygon(f);
+    const auto from_inner = [&](uint32_t v) {
+        return std::array<double, 3>{p.vertex(v)[0] - inner[0], p.vertex(v)[1] - inner[1], p.vertex(v)[2] - inner[2]};
+    };
+    // Six times the volume of the cone from the inner point over the polygon; all parts have the same sign.
+    double cone = 0.0;
+    const auto a = from_inner(polygon[0]);
+    for (size_t i = 2; i < polygon.size(); ++i) {
+        const auto b = from_inner(polygon[i - 1]);
+        const auto c = from_inner(polygon[i]);
+        cone += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    if (cone < 0.0) {
+        std::reverse(polygon.begin(), polygon.end());
+    }
+    return polygon;
+}
+
+/// Mean of the vertices of a solid in three dimensions, which lies inside. Throws if `p` is something else.
+[[nodiscard]] inline std::array<double, 3> solid_centre(const PolytopeN& p) {
+    if (p.space != 3 || p.dimension != 3 || p.complete_to() < 2) {
+        throw std::invalid_argument("a solid in three dimensions with its faces is needed");
+    }
+    std::array<double, 3> centre{};
+    for (size_t v = 0; v < p.vertices(); ++v) {
+        for (size_t i = 0; i < 3; ++i) {
+            centre[i] += p.vertex(v)[i] / static_cast<double>(p.vertices());
+        }
+    }
+    return centre;
+}
+
+struct SolidSize {
+    double area = 0.0;
+    double volume = 0.0;
+};
+[[nodiscard]] inline SolidSize measure_solid(const PolytopeN& p) {
+    const auto centre = solid_centre(p);
+    SolidSize size;
+    for (size_t f = 0; f < p.count(2); ++f) {
+        const auto polygon = outward_polygon(p, f, centre);
+        const auto a = p.vertex(polygon[0]);
+        std::array<double, 3> normal{}; // twice the area
+        for (size_t i = 2; i < polygon.size(); ++i) {
+            const auto b = p.vertex(polygon[i - 1]);
+            const auto c = p.vertex(polygon[i]);
+            for (size_t d = 0; d < 3; ++d) {
+                const size_t e = (d + 1) % 3;
+                const size_t g = (d + 2) % 3;
+                normal[d] += (b[e] - a[e]) * (c[g] - a[g]) - (b[g] - a[g]) * (c[e] - a[e]);
+            }
+        }
+        size.area += 0.5 * std::sqrt(PolytopeN::dot(normal, normal));
+        for (size_t d = 0; d < 3; ++d) {
+            size.volume += normal[d] * (a[d] - centre[d]) / 6.0;
+        }
+    }
+    return size;
 }
 
 // ============================================================================

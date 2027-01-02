@@ -19,3 +19,15 @@ tauri-build = { version = "=2.8.1", features = [] }
 [dependencies]
 cartesian-bridge = { path = "../bridge" }
 tauri = { version = "=2.13.1", features = [] }
+# The dialogs and the access to the chosen file are used by the commands in src/lib.rs only. The page has no
+# permission for the commands of these two plugins.
+serde = { version = "=1.0.230", features = ["derive"] }
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-fs = "=2.8.0"
+
+# Tauri uses both already; `look.rs` reads one setting and sends one message to the window with them.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "=0.19.0"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "=0.6.5"

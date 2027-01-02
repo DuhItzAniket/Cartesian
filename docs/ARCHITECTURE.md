@@ -16,6 +16,7 @@ This document describes how the parts of Project Cartesian fit together: compone
 | Implicate laws | C++23 | [`engines/implicate-laws`](../engines/implicate-laws) | Ranked list of laws for trajectories, fields, curves and measured pairs, from trained statistics and with proposals of a network; C interface, no threads, also compiled to WebAssembly |
 | Driver | Rust | [`engines/cartesian-cli`](../engines/cartesian-cli) | Command-line program that links Rust and C++ and calls Lean; benchmarks |
 | Studio | JavaScript, Python | [`studio`](../studio) | Browser page with six laboratories and a local server |
+| Application | Rust, TypeScript, Svelte | [`app`](../app) | One page for browsers, computers and phones. Pictures in the plane and in space. Simplified and derived equations, runs of differential equations and laws from measured pairs are complete below the page, which does not show them yet |
 
 The Rust workspace has no external crates. The C++ code has no external libraries. The Lean library does not use Mathlib. Python code uses the standard library, with NumPy and PyTorch where a table in [REPRODUCIBILITY.md](REPRODUCIBILITY.md) says so.
 
@@ -40,12 +41,13 @@ flowchart TD
     PV -->|"complete proof scripts, files"| FC["Final check: lean, leanchecker, ProofAudit.lean"]
 ```
 
-There are four kinds of boundary.
+There are five kinds of boundary.
 
 1. **Shared memory between Rust and C++.** A tape is passed as a view of two arrays (section 3). Nothing is copied or converted.
 2. **Text to Lean.** Certificates go to the standard input of `axioma-check` (section 5). The prover sends one JSON object per line to its own Lean process, and proof files to the final check (section 8).
 3. **Files between Python and C++.** Trained weights are stored in `.ctsn` files (section 6).
 4. **HTTP between browser and server**, on the loopback interface only (section 7).
+5. **Packed requests in the application.** The page sends one block of bytes to the bridge ([`app/bridge`](../app/bridge)), which answers with another, as WebAssembly in a worker or as a command of the native window. The number of the job chooses the engine: 1 to 8 plots and shapes, 9 laws, 10 and 11 simplification and derivative, 20 to 26 systems and runs. The layouts are in [`packed.rs`](../app/bridge/src/packed.rs) and [`packed_run.rs`](../app/bridge/src/packed_run.rs).
 
 Two limits of this picture:
 
@@ -79,7 +81,7 @@ The layout is defined twice, in [`ffi_abi.rs`](../engines/abscissa/src/ffi_abi.r
 | 4 | Mul | 10 | Sin | 16 | Square |
 | 5 | Div | 11 | Cos | | |
 
-`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes, and [`polytope_capi.hpp`](../engines/spissitude/include/cartesian/polytope_capi.hpp) handles polytopes in any dimension. [`simulation_capi.hpp`](../engines/applicate/include/cartesian/simulation_capi.hpp) creates and runs simulations defined by tapes; it copies the tapes, so they may be released after the call ([SIMULATION.md](SIMULATION.md)). No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
+`abi.hpp` declares the small set of functions that the driver and its tests call. [`applicate_capi.hpp`](../engines/applicate/include/cartesian/applicate_capi.hpp) adds integration with several degrees of freedom, ensembles, implicit integration, Lyapunov spectra and time-step validators. [`spissitude_capi.hpp`](../engines/spissitude/include/cartesian/spissitude_capi.hpp) computes Christoffel symbols from ten tapes, and [`polytope_capi.hpp`](../engines/spissitude/include/cartesian/polytope_capi.hpp) handles polytopes in any dimension. [`simulation_capi.hpp`](../engines/applicate/include/cartesian/simulation_capi.hpp) creates and runs simulations defined by tapes; it copies the tapes, so they may be released after the call ([SIMULATION.md](SIMULATION.md)). [`surface_capi.hpp`](../engines/applicate/include/cartesian/surface_capi.hpp) computes surfaces from a tape in steps, with a limit on memory, progress and facts about the mesh, and cuts them with planes. No function throws across the boundary. Functions with an integer result return a status; the evaluation functions return NaN for a malformed tape.
 
 A tape that arrives in C++ is validated before use (`validate_tape` in [`tape_vm.hpp`](../engines/applicate/include/cartesian/tape_vm.hpp)): known operation codes, all indices in range, every register written before it is read. An accepted tape cannot make the interpreter access memory out of bounds, provided the pointers and lengths of the view are true.
 
@@ -148,7 +150,7 @@ It knows <!--claim chains.rules-->28<!--/claim--> rules (`axioma-check --rules`)
 
 What acceptance means is stated in [METHODS.md, section 2](METHODS.md#2-rewriting-with-certificates): equality in exact arithmetic wherever both expressions are defined. It says nothing about rounding.
 
-The Rust side separates two levels of evidence. `verify_locally` replays the steps in Rust and yields `Assurance::LocalCheckOnly`. Only `AxiomaChecker::verify`, which runs the Lean program, yields `Assurance::LeanVerified`. The checker is searched beside the running program, then at the path in `CARTESIAN_AXIOMA_CHECK`, then in the source tree.
+The Rust side separates two levels of evidence. `verify_locally` replays the steps in Rust and yields `Assurance::LocalCheckOnly`. Only `AxiomaChecker::verify`, which runs the Lean program, yields `Assurance::LeanVerified`. The checker is searched beside the running program, then at the path in `CARTESIAN_AXIOMA_CHECK`, then in the source tree. The application never starts it. It replays the steps in Rust, compares both ends with `fingerprint`, which does not know the rules, and hands out the certificate as a file ([app/README.md](../app/README.md#simplify-and-derivative)).
 
 ## 6. The `.ctsn` weight format
 
@@ -210,6 +212,7 @@ The server answers one JSON object per line with one line. Its commands are `hel
 | Python | none | | |
 
 - `engines/cartesian-cli/build.rs` compiles the C interfaces of Applicate and Spissitude with `CXX` (default `g++`) and links them into the driver. CMake is not needed for this.
+- `app/shapes/build.rs` does the same for the application, with the compiler of each system or, for WebAssembly, with Emscripten ([ADR-010](ADRS/ADR-010-cpp-engines-in-the-application.md)).
 - CMake options: `CARTESIAN_BUILD_TESTS` (on by default), `CARTESIAN_WERROR`, `CARTESIAN_SANITIZE` (for example `address,undefined`), and `CARTESIAN_IMPLICATE_SANITIZE` for the runtime alone.
 - `scripts/package_workstation.sh` builds an archive with the programs, the page and the server for Linux. It needs Python 3.10 or later and a C library at least as new as that of the build machine. `scripts/smoke_test_bundle.sh` runs the archive with the source tree hidden.
 
@@ -242,7 +245,7 @@ The script does not check the proofs that the inductive prover finds. That is do
 | Job | Content |
 |---|---|
 | `cpp23-physics` | C++ build with warnings as errors, all C++ suites, loading of a `.ctsn` file written by Python |
-| `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime suite with the thread sanitizer |
+| `cpp23-sanitizers` | All C++ suites with the address and undefined-behaviour sanitizers; the runtime and surface suites with the thread sanitizer |
 | `lean4-axioma` | `scripts/verify_lean.sh` and its self-test, which injects defects and requires that they are found; the proof server; all prover tests with Lean, including proofs that try to cheat |
 | `rust-polyglot` | Rust tests with C++ and Lean, the driver, validation of shader source with naga |
 | `python-implicate` | Python tests with the standard library only; constant refinement compared with the published files; ledger, figures, and quoted numbers and withdrawn statements in all texts |

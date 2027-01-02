@@ -1,0 +1,16 @@
+[package]
+name = "cartesian-shapes"
+description = "The C++ engines for surfaces, polytopes, simulations and laws behind a safe interface, compiled together with the application."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+links = "cartesian_shapes"
+
+[dependencies]
+abscissa = { path = "../../engines/abscissa" }
+
+[build-dependencies]
+# Finds the compilers of all systems and their options. Not part of the application itself.
+cc = "=1.16.0"

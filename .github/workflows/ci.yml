@@ -62,9 +62,10 @@ jobs:
         include:
           - sanitizers: address,undefined
             tests: "."
-          # Only Implicate-RT starts threads; the other suites would only be slowed down.
+          # Implicate-RT starts threads, and surfaces are cancelled from another one; the other suites would only be
+          # slowed down.
           - sanitizers: thread
-            tests: implicate
+            tests: "implicate|applicate_surface"
     steps:
       - name: Checkout repository (SHA-256 git)
         env:
@@ -115,6 +116,12 @@ jobs:
       - name: Build Axioma
         working-directory: engines/axioma
         run: lake build
+
+      - name: Check the certificates of the application
+        working-directory: engines/axioma
+        run: |
+          .lake/build/bin/axioma-check --batch < ../../app/testdata/certificates.txt | tee /tmp/answers
+          grep -qx "AXIOMA_BATCH total=12 verified=12 rejected=0 malformed=0" /tmp/answers
 
       - name: Verify sources, axioms and checker (no sorry, no custom axiom)
         run: ./scripts/verify_lean.sh

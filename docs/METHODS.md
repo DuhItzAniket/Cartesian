@@ -80,9 +80,9 @@ An expression is a tree of finite doubles, variables, the unary operations `neg,
 | LaTeX | An exponent, index or argument without braces is one character, and Greek letters need the backslash | `\frac12x`, `x^10`, `x_10` | `(1/2)*x`, refused, refused |
 | Copied text | Italic letters of formula fonts, `½`, `ⁿ`, `ℏ` and long dashes are read, characters without width are skipped. Bold and other styles are refused | `𝑦=𝑥²` | `y = x^2` |
 
-A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. The complete rules are in the documentation of the module.
+A longer name such as `dq` must be declared (`read_with_names`) or written `\mathrm{dq}` in LaTeX. A declared name can end in primes, which the unknowns of differential equations need: with `x'` declared, `x'`, `x′` and `\dot{x}` are this name. Without such a declaration primes stay an error. The complete rules are in the documentation of the module.
 
-**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
+**Result.** Besides the tree, the reader returns the kind of statement (expression, function `y = f(x)`, equation, or inequality), the coordinates among x, y, z, t, all other names as parameters, warnings with their position, and the formula as text and LaTeX. An equation F = G and an inequality F < G give the tree of F - G, a function gives f. The argument of a function counts as a variable, also if it is not a coordinate, as in `V(r) = k/r`. The curve to plot (`Reading::implicit`) is x = f(y) for the argument y and y = f(x) for every other argument, which is replaced by x. The renderings are made from the tree, so they show what was understood and not what was typed. `notation::typeset` gives the same as a tree of printed parts for the application. Reading them again gives the same tree, except that `sq(a)` and `a^2` are written alike, and if names that cannot be typed undeclared, such as `dq` from `\mathrm{dq}`, are declared. An error has a position in characters, a sentence that says what is wrong, and one that says what to write.
 
 **Rewritten functions.** The tree has no operation for the following functions. They are replaced, and as formulas over the real numbers both are defined at the same points. In double precision the replacement can fail earlier: `coth x` and `csch x` give infinity for |x| below about 5e-17, `sinh x` and `cosh x` overflow from |x| = 709.8 instead of 710.5, and `sinh x/cosh x` is undefined from there on, while `tanh x` is not.
 
@@ -97,6 +97,8 @@ A longer name such as `dq` must be declared (`read_with_names`) or written `\mat
 | Fourth root | sqrt(sqrt(u)) | u ≥ 0 |
 | n-th root, n even, n ≥ 6 | u^(1/n) | u ≥ 0 |
 | n-th root, n odd | max(u, 0)^(1/n) - max(-u, 0)^(1/n) | all u |
+
+**Printing.** Text, LaTeX and printed parts name a function as it was typed: `tan(x)/4` stays `tan(x)/4`, and `sin(x)/cos(x)` stays a quotient. The reader makes a second tree from the same input for this, in which such a function is a mark (`names.rs`), and uses it only if it gives the expression again when the marks are replaced. Nothing that computes sees it. Simplified and derived forms of a formula use the names that were typed in it. `sinh` and its relatives and odd roots are recognised by their shape.
 
 Since these are ordinary trees, the enclosures of [section 3](#3-interval-and-affine-arithmetic) hold for them. A box that contains a pole gets the whole line. `tanh` and `coth` contain u once, so their interval has no excess from repetition. Hyperbolic functions and odd roots are recognised by the shape of the tree and written by name; the others are shown rewritten. A typed power x^(1/3) stays a power, which is undefined for x < 0, and gives a warning.
 
@@ -264,17 +266,18 @@ The method is that of Suffern and Fackerell (1991), Duff (1992) and Tupper (2001
 Input: a tape for F(x, y), a rectangle, a maximal depth D.
 
 1. Evaluate F on the tile with intervals. If the result contains 0 and affine refinement is requested, evaluate jointly ([section 3.4](#34-joint-evaluation)).
-2. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
+2. If F is defined at no point of the tile, label it `ProvedUndefined` and stop. If the enclosure is strictly positive or strictly negative, label the tile `ProvedPositive` or `ProvedNegative` and stop.
 3. Otherwise, if the depth is D, label it `ActiveBoundary`. If it is smaller than D, specialise the tape ([section 5](#5-tapes-pruning-and-shader-source)) and treat the four quarters.
 
 The cost is one enclosure per visited tile, at most (4^(D+1) - 1)/3 tiles, each linear in the length of the specialised tape. With affine refinement each undecided tile costs a second, more expensive evaluation.
 
 ### 4.2 Statement
 
-> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
+> **Proved by interval arithmetic** (under A1, A2). The tiles cover the rectangle. At every point of a tile labelled positive or negative at which F is defined, F has that sign. F is defined at no point of a tile labelled undefined. Hence every zero of F in the rectangle lies in a tile labelled `ActiveBoundary`.
 
 - An `ActiveBoundary` tile is *undecided*. It may contain no zero.
-- A proved label is empty if F is defined nowhere on the tile.
+- *Undefined* is decided from the enclosures of the operands: the logarithm of a range without a positive number, the root of a range without a non-negative one, a division by exactly zero, or a power without a real value for the whole range. Every operation is undefined where one of its operands is. Without this label, half of the picture of y = ln x would stay undecided.
+- For an undecided tile the plotter also says whether F is certainly defined on all of it. If not, a pole or the border of the domain may lie in the tile. The poles of y = 1/x therefore stay undecided, but can be told apart.
 - The statement refers to the compiled expression, not to the text before simplification: the certified simplifier folds constants only if the result is exact, but `differentiate` folds them with rounding.
 - The criterion does not depend on a change of sign, so curves such as (x² + y² - 9)² = 0 are kept.
 - Topology is not determined. Methods that do so exist (Plantinga and Vegter 2004).
@@ -456,6 +459,19 @@ Tests (`test_simulation`):
 | Radau IIA with fixed steps at tolerances 10⁻³ to 10⁻¹³ | the same bits |
 | Times counted from 1.7 × 10¹² | y' = 1 correct to 1e-9 |
 
+**In the application** every run is compared with a finer one ([SIMULATION.md, section 8](SIMULATION.md#8-in-the-application)). Measured there with relative tolerance 10⁻⁸ and absolute tolerance 10⁻¹⁰, 2,000 rows (`app/bridge/tests/run.rs`, x86-64 Windows):
+
+| Problem | Against the known solution | Said by the application |
+|---|---|---|
+| x'' = -x to t = 20 | error 1.37e-8 | Measured, difference 1.37e-8 |
+| the same at tolerances 10⁻⁴, 10⁻⁶, 10⁻⁸, 10⁻¹⁰ | errors 5.8e-4, 4.9e-6, 4.6e-8, 4.6e-10 | the same differences |
+| Damped oscillator to t = 30 | error below 5e-8 | Measured, difference 1.1e-8 |
+| Pendulum from an angle of 2, after one period by the elliptic integral | back within 1.2e-8 and 5.3e-8 | Measured; the energy changes by 9.8e-7 up to t = 20 |
+| Kepler, e = 0.6, after 2π | back within 8.5e-7 | Measured; energy 1.6e-8 and angular momentum 1.5e-8 up to t = 20 |
+| Lorenz system, σ = 10, ρ = 28, β = 8/3, to t = 40 | none known | Preview, both runs agree to t = 21.4 |
+| x'' = 1000 (1 - x²) x' - x to t = 100 | 1.9313613205 by another program | explicit: 86,698 steps, warning, Preview; implicit: 74 steps, Measured |
+| y' = y² | ends at t = 1 | grows without bound near t = 1.0000000005, Preview |
+
 For energy over long times the symplectic methods above remain the right choice: here the energy error grows with time.
 
 ---
@@ -581,11 +597,45 @@ The special solvers use the same differences but other methods in time. Their di
 
 ## 10. Surface meshes
 
-File: `engines/applicate/include/cartesian/mesh_export.hpp`.
+Files: `engines/applicate/include/cartesian/{mesh_export,surface_mesh,surface_capi}.hpp`.
 
-An implicit surface F(x, y, z) = c is triangulated by marching tetrahedra. Each cube is divided into Kuhn's six tetrahedra, whose faces agree between neighbours. Each crossed grid edge has one vertex, located by safeguarded false position and kept away from the grid nodes.
+**F(x, y, z) = c** is triangulated by marching tetrahedra. Each cube is divided into Kuhn's six tetrahedra, whose faces agree between neighbours. Each crossed grid edge has one vertex, located by safeguarded false position and kept away from the grid nodes.
 
-The mesh is closed and consistently oriented if the surface stays inside the sampling box and all samples are finite. This follows from the combinatorics and is tested. Otherwise it has boundary edges. Features smaller than a grid cell can be missed, and a pole at which F changes sign gives a spurious sheet.
+The mesh is closed and consistently oriented if the surface stays inside the sampling box and all samples are finite. This follows from the combinatorics and is tested. Otherwise it has boundary edges.
+
+Two kinds of parts are missed. What is smaller than a cell can lie between the nodes. And only a change of sign between two neighbouring nodes is seen: a surface of any size on which F does not change its sign, such as (x² + y² + z² − 9)² = 0, is not found, and neither are two sheets that pass between the same two layers of nodes. The section "Missed parts" below says how the application looks for them. A pole at which F changes sign gives a spurious sheet, unless triangles at jumps are left out (below).
+
+**z = f(x, y)** is computed at the nodes of a plane grid and joined by two triangles per cell, which are cut where the surface leaves the box. This takes far fewer evaluations than the tetrahedra. Whatever is narrower than a cell can be missed: a peak, or a ridge, a crack or a step of any length.
+
+*Edge of the domain.* If f has a value at one end of a grid edge and none at the other, the last place with a value is found by up to 50 halvings, but not nearer than 10⁻⁴ of the edge to a node, and the triangle ends there. The hemisphere z = √(9 − x² − y²) therefore ends in its circle; without this step its rim was a fringe up to a cell wide. Straight lines join the places found, so at an edge that is curved inward a triangle can reach a little beyond the domain; test points there have no value and are counted separately. For F(x, y, z) = 0 this is not done: tetrahedra with a corner without a value are left out, and the surface ends up to a cell early.
+
+**Jumps.** On request, and always in the application, triangles across a pole or a step are left out and counted. For F: if |F| at the crossing found is still above a thousandth of the larger corner value, the edge is halved up to 50 times; if |F| stays above that bound, it is a jump. For f: an edge that climbs by more than a hundredth of the height of the box is halved on the side of the larger difference; if a quarter of the difference is left after 50 halvings, it is a jump. Steps smaller than these bounds are not noticed, and a continuous function that climbs within 10⁻¹⁵ of an edge would be taken for a jump.
+
+**Measured distance.** Seven points of every triangle are compared with the formula. For z = f the result is the difference in height. For F it is the distance to a zero that is looked for on the line along the gradient, by a change of sign; if F is continuous there, the surface is not farther away than this. Points without such a zero within a cell are counted. The number concerns the triangles that exist. It says nothing about parts of the surface that were missed, and between the test points the distance can be larger.
+
+**Missed parts** (`app/bridge/src/missed.rs`). Together with the distance, the application examines the box of F(x, y, z) = 0 with interval arithmetic, by the rule of the plotter in [section 4](#4-implicit-curves-tile-classification-and-zero-verification): a block of cells is excluded if the enclosure of F on it does not contain 0 or F has no value there; otherwise it is divided, down to single cells. Cells that hold a triangle or touch one that does are not examined. A single cell that is left is tried again with joint interval and affine arithmetic, in up to 64 parts. The result is the number of cells that could not be excluded, with an example.
+
+- If it is 0, every point of the surface in the box lies in a cell with a triangle or in one that touches it. If there is no triangle at all, the box contains no point of the surface. Both hold under the assumptions of section 4.
+- Otherwise parts of any size may be missing in these cells. An undecided cell need not contain a point of the surface.
+
+The test takes spheres on which F does not change its sign, in three positions, and finds at least as many cells as each sphere meets; five ordinary surfaces leave none (`app/bridge/tests/space.rs`). The search does not raise the kind of evidence: the surface stays Measured or a Preview.
+
+**Limits.** The numbers of vertices and triangles are counted from the samples before memory is taken for them. The work is divided into layers, between which it can be shown and stopped.
+
+**Section** with a plane: one segment or none per triangle, ends on shared edges computed once, so that the section of a closed mesh is closed.
+
+**Enclosed curve of a section.** The application does not only cut the triangles. In the plane p = o + s u + t v the equation F(x, y, z) = 0 becomes one in s and t: x, y and z are replaced by o + s u + t v in the expression, and the plotter of [section 4](#4-implicit-curves-tile-classification-and-zero-verification) works on it. For a plane along two axes nothing is added to the formula except a constant. For a slanted plane u and v are rounded, and the curve is enclosed in the plane that these rounded numbers span. The test compares sections along the axes with plots of the shorter equation, cell by cell, and looks for 2,000 points of a circle on the unit sphere in the cells of a slanted one (`app/bridge/tests/section_plots.rs`).
+
+Tests (`test_surface`), with grids of 24, 48 and 96 cells per axis:
+
+| Shape | Result |
+|---|---|
+| Sphere, torus | closed, Euler characteristic 2 and 0; observed orders of area 1.93 and 2.09, of volume 1.96 and 2.07 between the two finest grids |
+| Sphere, 20 cells: largest distance of the test points | equal to the exact distance to 10⁻⁴ of it |
+| Plane in a box | area correct to 10⁻¹², by both ways |
+| Saddle z = x² - y², 15 against 120 cells | order of the area between 1.8 and 2.2 per doubling, by both ways. For a single doubling the tetrahedra gave between 1.2 and 2.9 |
+| z = 1/x | two sheets, no triangle between them |
+| Section of a sphere | closed; length to 10⁻³ and area to 2 × 10⁻³ of the exact values at 60 cells |
 
 For a sphere and a torus on one grid the Euler characteristics are <!--claim mesh.sphere.euler-->2<!--/claim--> and <!--claim mesh.torus.euler-->0<!--/claim-->, and the relative area errors <!--claim mesh.sphere.area_error-->8.8e-4<!--/claim--> and <!--claim mesh.torus.area_error-->8.7e-4<!--/claim--> (`bench_physics`).
 
@@ -611,7 +661,7 @@ The Thomas-Wigner rotation of two boosts is computed from tan(θ/2) = |h₁ × h
 
 ### 11.3 Polytopes and slices
 
-Tesseract, 16-cell, 24-cell and 600-cell are stored with vertices, edges, faces and cells.
+Tesseract, 16-cell, 24-cell and 600-cell are stored with vertices, edges, faces and cells. The 120-cell is made as the dual of the 600-cell ([section 11.4](#114-polytopes-in-any-dimension)).
 
 A slice with the hyperplane w = w₀ is built from signs, not from comparing computed points:
 
@@ -628,6 +678,10 @@ Implicit hypersurfaces F(x, y, z, w) = 0 given by a tape are sliced by restricti
 File: `engines/spissitude/include/cartesian/polytope_nd.hpp`.
 
 The regular simplex, the cube and the cross-polytope exist in every dimension n. They are stored with their faces of all dimensions, or only up to a chosen one, because their number grows quickly: a cube has 3ⁿ faces, itself included. Each k-face is the list of the (k-1)-faces that bound it. The numbers of k-faces are C(n+1, k+1), 2^(n-k) C(n, k) and 2^(k+1) C(n, k+1).
+
+**Further bodies in four dimensions** (`regular_polytopes4.hpp`): 24-cell and 600-cell in the same form, and the 120-cell as the dual of the 600-cell: a vertex over the centre of every cell, and the incidences read backwards. Numbers of faces, edge lengths, volumes (relative error below 10⁻¹¹) and slices are tested.
+
+**Solids.** For a slice in three dimensions the 2-faces are listed counter-clockwise seen from outside, and area and volume are summed over cones from an inner point.
 
 **Check.** `consistent()` requires two different vertices per edge, exactly two (k-1)-faces between every k-face and every (k-2)-face of its boundary, and the relation of Euler and Poincaré, f₀ - f₁ + f₂ - ... ± f_(d-1) = 1 - (-1)^d. These are necessary conditions. They do not test whether the coordinates fit.
 
@@ -1041,6 +1095,8 @@ In a structure without training records each constant follows the training distr
 - *laws that are not separated*: laws whose J lies within 6 of the best.
 
 The limits are a deviate of 3.3 of the normal distribution for χ² (approximation of Wilson and Hilferty) and for the correlation, about one false alarm in 2,000 for right laws with independent normal noise. The numbers 6, 90 % and 10 were set by hand. J is not calibrated as a probability.
+
+**What an application needs to draw a law.** `cartesian_laws_signs` gives the conditions above as bits, each for itself, while the notice names only the gravest of some. For measured pairs `cartesian_laws_text` writes a law with constants and offset that read back to the same double-precision numbers, and with the places {0}, {1} and so on for its constants. The text that is shown has six digits, or as many as it needs so that no point of the curve moves by more than a tenth of the misfit or 10⁻⁵ of the range of y: for times near 1.7·10⁹ the older text says `x - 1.7e+09`, which is another function. `cartesian_laws_residuals` gives y - f(x) at every point, divided by its uncertainty if there is one. These functions read a finished result and choose nothing. The tests of the application read every law of four searches with the formula reader of Abscissa, over 800 structures, and the root mean square of y - f(x) computed from the formula that was read equals the misfit of the fit to 10⁻⁹ of the largest |y|.
 
 On the validation records the flag is set for every first law, right or wrong; the wrong ones fit their data as well. How often the notice is right was counted on synthetic pairs with a seed of their own, for laws of the library (`hybrid_notice.py`, `hybrid_notices.json`). Other laws than the true one often fit as well, so *another first* does not mean that the law is far from the data.
 

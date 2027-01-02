@@ -7,7 +7,7 @@
 
 use abscissa::affine::AffineForm;
 use abscissa::tape::{LIBM_ULP_BOUND, const_enclosure};
-use abscissa::{BinOp, BranchChoice, Expr, Interval, SplitMix64, Tape, UnaryOp, parse_expr};
+use abscissa::{BinOp, BranchChoice, Domain, Expr, Interval, SplitMix64, Tape, UnaryOp, parse_expr};
 use ordinate::exact::{Ball, eval_tape, eval_tape_with_consts, pi};
 
 /// Number of random cases: `n` in an optimised build, fewer without optimisation, multiplied by
@@ -111,17 +111,18 @@ struct Tally {
     checked: usize,
     undefined: usize,
     certainly_defined: usize,
+    certainly_undefined: usize,
 }
 
 fn check_random_tapes(seed: u64, tapes: usize, transcendental: bool) -> Tally {
     let mut rng = SplitMix64::new(seed);
-    let mut tally = Tally { checked: 0, undefined: 0, certainly_defined: 0 };
+    let mut tally = Tally { checked: 0, undefined: 0, certainly_defined: 0, certainly_undefined: 0 };
     for case in 0..tapes {
         let depth = 2 + (case % 4) as u32;
         let expr = random_expr(&mut rng, depth, transcendental);
         let tape = Tape::compile(&expr, &["x", "y"]);
         let boxx = [random_interval(&mut rng), random_interval(&mut rng)];
-        let (ia, trace, defined) = tape.eval_interval_decorated(&boxx);
+        let (ia, trace, domain) = tape.eval_interval_decorated(&boxx);
         let inputs: Vec<AffineForm> =
             boxx.iter().zip(1u32..).map(|(&iv, id)| AffineForm::from_interval(iv, id)).collect();
         let affine = tape.eval_affine(&inputs);
@@ -142,14 +143,18 @@ fn check_random_tapes(seed: u64, tapes: usize, transcendental: bool) -> Tally {
             let at: Vec<Ball> = p.iter().map(|&v| Ball::from_f64(v)).collect();
             let Some(exact) = eval_tape(&tape, &at) else {
                 tally.undefined += 1;
-                assert!(!defined && !hybrid.defined, "{} flagged as defined on {:?}", expr, boxx);
+                let flagged = domain == Domain::Everywhere || hybrid.domain == Domain::Everywhere;
+                assert!(!flagged, "{} flagged as defined on {:?}", expr, boxx);
+                tally.certainly_undefined += (domain == Domain::Nowhere) as usize;
                 continue;
             };
+            let flagged = domain == Domain::Nowhere || hybrid.domain == Domain::Nowhere;
+            assert!(!flagged, "{} flagged as defined nowhere on {:?}, defined at {:?}", expr, boxx, p);
             tally.checked += 1;
             // Hybrid enclosures contain the exact values only.
             let sub = eval_tape(&sub_hybrid, &at).expect("specialisation keeps defined points");
             assert!(sub.lo.le(&exact.hi) && exact.lo.le(&sub.hi), "hybrid specialisation of {} at {:?}", expr, p);
-            tally.certainly_defined += defined as usize;
+            tally.certainly_defined += (domain == Domain::Everywhere) as usize;
             for (name, iv) in [("interval", ia), ("affine", affine.to_interval()), ("hybrid", hybrid.range)] {
                 assert!(
                     exact.meets(iv.lo, iv.hi),
@@ -181,8 +186,12 @@ fn random_polynomial_tapes_are_enclosed() {
 fn random_transcendental_tapes_are_enclosed() {
     let n = cases(4000);
     let t = check_random_tapes(0xB0B, n, true);
-    println!("{} points checked, {} undefined, {} certainly defined", t.checked, t.undefined, t.certainly_defined);
+    println!(
+        "{} points checked, {} undefined, {} certainly defined, {} certainly undefined",
+        t.checked, t.undefined, t.certainly_defined, t.certainly_undefined
+    );
     assert!(t.checked > 3 * n && t.undefined > n / 8 && t.certainly_defined > 2 * n);
+    assert!(t.certainly_undefined > n / 40);
 }
 
 #[test]
@@ -416,10 +425,48 @@ fn library_functions_meet_the_assumed_accuracy() {
 fn pruned_branches_are_recorded_for_defined_operands() {
     // sqrt(x) + 5 exceeds 1 wherever it is defined, but not at x = -0.5: the operand must stay.
     let tape = Tape::compile(&parse_expr("min(1, sqrt(x) + 5)").unwrap(), &["x"]);
-    let (iv, trace, defined) = tape.eval_interval_decorated(&[Interval::new(-1.0, 1.0)]);
+    let (iv, trace, domain) = tape.eval_interval_decorated(&[Interval::new(-1.0, 1.0)]);
     assert_eq!(trace[0].1, BranchChoice::Both);
-    assert!(!defined && iv == Interval::point(1.0));
-    let (_, trace, defined) = tape.eval_interval_decorated(&[Interval::new(0.25, 1.0)]);
+    assert!(domain == Domain::Unknown && iv == Interval::point(1.0));
+    let (_, trace, domain) = tape.eval_interval_decorated(&[Interval::new(0.25, 1.0)]);
     assert_eq!(trace[0].1, BranchChoice::Left);
-    assert!(defined);
+    assert_eq!(domain, Domain::Everywhere);
+}
+
+#[test]
+fn boxes_outside_the_natural_domain_are_recognised() {
+    let domain = |text: &str, (lo, hi): (f64, f64)| {
+        let tape = Tape::compile(&parse_expr(text).unwrap(), &["x"]);
+        let boxx = [Interval::new(lo, hi)];
+        let (plain, hybrid) = (tape.eval_interval_decorated(&boxx).2, tape.eval_hybrid(&boxx).domain);
+        assert_eq!(plain, hybrid, "{} on {:?}", text, (lo, hi));
+        plain
+    };
+    let (some, none, all) = (Domain::Unknown, Domain::Nowhere, Domain::Everywhere);
+    for (text, on, expected) in [
+        ("ln(x)", (-2.0, -1.0), none),
+        ("ln(x)", (-2.0, 0.0), none),
+        ("ln(x)", (-2.0, 1e-300), some),
+        ("ln(x)", (1.0, 2.0), all),
+        ("sqrt(x)", (-2.0, -1e-300), none),
+        ("sqrt(x)", (-2.0, 0.0), some),
+        ("sqrt(x)", (0.0, 1.0), all),
+        ("x^0.5", (-2.0, -1.0), none),
+        ("x^0.1", (-2.0, -1.0), none),
+        ("x^3", (-2.0, -1.0), all),
+        ("x^x", (-1.75, -1.25), none),
+        // (-1)^(-1) is a number.
+        ("x^x", (-1.5, -1.0), some),
+        ("x^-0.5", (-1.0, 0.0), none),
+        ("x^0.5", (-1.0, 0.0), some),
+        ("1/x", (0.0, 0.0), none),
+        ("1/x", (0.0, 1.0), some),
+        ("x^-2", (0.0, 0.0), none),
+        // Every operation is undefined where an operand is, also a product with zero and a minimum.
+        ("0*ln(x)", (-2.0, -1.0), none),
+        ("min(x, ln(x))", (-2.0, -1.0), none),
+        ("sin(ln(x) + 1)^2", (-2.0, -1.0), none),
+    ] {
+        assert_eq!(domain(text, on), expected, "{} on {:?}", text, on);
+    }
 }

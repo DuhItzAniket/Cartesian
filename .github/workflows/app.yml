@@ -12,6 +12,9 @@ on:
       - "app/**"
       - "engines/abscissa/**"
       - "engines/ordinate/**"
+      - "engines/applicate/**"
+      - "engines/spissitude/**"
+      - "engines/implicate-laws/**"
       - "Cargo.toml"
       - ".github/workflows/app.yml"
   workflow_dispatch:
@@ -38,7 +41,7 @@ jobs:
   web:
     name: Web version and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       # actions/checkout is not used because of the SHA-256 object names, as in ci.yml. The steps
       # with an anchor (&) are repeated by the other jobs (*).
@@ -72,8 +75,15 @@ jobs:
         name: Install the locked npm packages without their scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Tests of the bridge, with the stored plots
-        run: cargo test --locked
+      # The C++ engines are compiled by the compiler of the system: GCC here, MSVC, Clang elsewhere. Emscripten is
+      # needed for WebAssembly only; the script has its version and the checksum of the archive.
+      - name: Tests of the bridge, with the stored plots and shapes
+        run: |
+          c++ --version
+          cargo test --locked
+
+      - name: Fetch the pinned Emscripten
+        run: npm run emscripten
 
       - name: Check types and accessibility rules
         run: npm run check
@@ -85,11 +95,6 @@ jobs:
 
       - name: Unit tests, with a comparison of native code and WebAssembly
         run: npm test
-
-      - name: Browser test
-        run: |
-          npx playwright install --with-deps chromium
-          npm run test:browser -- output/pictures
 
       - name: Pack the web version
         run: |
@@ -105,11 +110,51 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Keep the built page for the browser tests
+        uses: *upload
+        with:
+          name: built-page
+          path: |
+            app/dist/web
+            app/public
+            app/src/generated
+          if-no-files-found: error
+          retention-days: 3
+
+  # About 400 tests, one after the other in each part, because several of them measure times. In one job they took
+  # 36 minutes.
+  browser:
+    name: Browser tests, part ${{ matrix.part }} of 4
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - *checkout
+      - *node
+      - *packages
+
+      - name: Fetch the built page
+        uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-page
+          path: app
+
+      - name: Browser test
+        env:
+          PART: ${{ matrix.part }}/4
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser -- output/pictures
+
       - name: Keep the pictures of the browser test
         if: always()
         uses: *upload
         with:
-          name: pictures-web
+          name: pictures-web-${{ matrix.part }}
           path: app/output/pictures
           if-no-files-found: ignore
           retention-days: 30
@@ -172,7 +217,7 @@ jobs:
           retention-days: 30
 
       - &hashes
-        name: Compare the plots of this system with the stored ones
+        name: Compare the plots and shapes of this system with the stored ones
         if: ${{ !cancelled() }}
         run: cargo run --release --locked -p cartesian-bridge --bin check-plots
 
@@ -201,7 +246,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # The C++ library must be inside the program, because a computer without the Visual C++ package has no DLL of it.
+      # `.cargo/config.toml` asks for that. The names of needed DLLs stand in the program as plain text.
+      - name: Check that no DLL of Visual C++ is needed
+        run: |
+          if grep -aoiE "(msvcp|vcruntime)140[a-z0-9_]*\.dll" target/release/cartesian-trial.exe; then
+            echo "::error::The program needs a DLL that Windows does not contain."
+            exit 1
+          fi
+
       - name: Install without questions and start the application
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $installer = Get-ChildItem output/files/*.exe | Select-Object -First 1
@@ -242,6 +297,9 @@ jobs:
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
     timeout-minutes: 90
+    env:
+      # As in tauri.conf.json, also for the programs that Tauri does not build.
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - *checkout
       - *rust
@@ -306,7 +364,7 @@ jobs:
           if arch -x86_64 /usr/bin/true; then
             cargo run --release --locked -p cartesian-bridge --bin check-plots --target x86_64-apple-darwin
           else
-            echo "::warning::Rosetta is missing. The plots of Intel processors were not compared."
+            echo "::warning::Rosetta is missing. The plots and shapes of Intel processors were not compared."
           fi
 
   android:
@@ -374,6 +432,12 @@ jobs:
             echo "::error::The application asks for the network."
             exit 1
           fi
+          # What scripts/android-prepare.mjs has changed must have arrived in the package.
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml output/files/*.apk > manifest.txt
+          grep "enableOnBackInvokedCallback.*true" manifest.txt
+          grep "windowSoftInputMode" manifest.txt
+          unzip -p output/files/*.apk "classes*.dex" > classes.bin
+          grep -ac "showLook" classes.bin
 
       - name: Keep the APK
         uses: *upload
@@ -383,13 +447,27 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build the comparison of plots for the emulator
+      # The C++ library of the NDK must be inside the library of the application; nothing would bring it along.
+      - name: Check that the application needs no other C++ library
+        run: |
+          unzip -qo output/files/*.apk "lib/*/libcartesian_app_lib.so" -d output/libraries
+          for library in output/libraries/lib/*/libcartesian_app_lib.so; do
+            needed=$("$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$library" | grep NEEDED)
+            echo "$library"
+            echo "$needed"
+            if grep -q "libc++_shared" <<< "$needed"; then exit 1; fi
+          done
+
+      - name: Build the comparison of plots and shapes for the emulator
+        if: ${{ !cancelled() }}
         run: |
           compilers="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$compilers/x86_64-linux-android26-clang"
+          export CXX_x86_64_linux_android="$compilers/x86_64-linux-android26-clang++"
+          export AR_x86_64_linux_android="$compilers/llvm-ar"
           cargo build --release --locked -p cartesian-bridge --bin check-plots --target x86_64-linux-android
           mkdir -p output/emulator
-          cp target/x86_64-linux-android/release/check-plots output/emulator/
+          cp target/x86_64-linux-android/release/check-plots scripts/android-check.mjs output/emulator/
 
       - name: Pass it to the next job
         uses: *upload
@@ -400,10 +478,10 @@ jobs:
           retention-days: 1
 
   android-emulator:
-    name: Android emulator (plots and start)
+    name: Android emulator (plots, start, Back and symbols)
     needs: android
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -413,11 +491,11 @@ jobs:
       APPLICATION: io.github.duhitzaniket.cartesian.trial
     steps:
       - name: Fetch the APK
-        uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: *download
         with:
           name: cartesian-trial-android
           path: files
-      - name: Fetch the comparison of plots
+      - name: Fetch the comparison of plots and the check of the application
         uses: *download
         with:
           name: check-plots-android-x86-64
@@ -443,7 +521,7 @@ jobs:
           timeout 600 "$adb" wait-for-device
           timeout 600 bash -c "until [ \"\$('$adb' shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
 
-      - name: Compare the plots of Android with the stored ones
+      - name: Compare the plots and shapes of Android with the stored ones
         run: |
           adb="$ANDROID_HOME/platform-tools/adb"
           "$adb" push files/check-plots /data/local/tmp/check-plots
@@ -460,6 +538,17 @@ jobs:
           "$adb" logcat -d > pictures/logcat.txt
           "$adb" shell pidof "$APPLICATION"
 
+      # Back closes a menu and keeps the application in front; Back with nothing open and a return keep the work;
+      # clock and symbols can be read in every combination of light and dark, also after turning.
+      - name: Back button, work in memory, clock and symbols
+        if: ${{ !cancelled() }}
+        run: |
+          export ADB="$ANDROID_HOME/platform-tools/adb"
+          failed=0
+          node files/android-check.mjs "$APPLICATION" pictures || failed=$?
+          "$ADB" logcat -d > pictures/logcat-check.txt
+          exit "$failed"
+
       - name: Keep the picture and the logs
         if: always()
         uses: *upload
@@ -475,6 +564,8 @@ jobs:
     # also has Xcode 26, but not as the default.
     runs-on: macos-15-intel
     timeout-minutes: 120
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
     steps:
       - *checkout
       - *rust
@@ -530,6 +621,19 @@ jobs:
           ipa=$(find src-tauri/gen/apple/build -name "*.ipa" | head -1)
           cp "$ipa" output/cartesian-trial-ios-unsigned.ipa
 
+      # A newer version in one object file means that it may use functions that iOS 16 does not have. The linker only warns.
+      - name: Check that the C++ engines were compiled for iOS 16
+        if: ${{ !cancelled() }}
+        run: |
+          libraries=$(find target -path "*-apple-ios*" -name "lib*.a" -path "*cartesian*shapes*")
+          test -n "$libraries"
+          for library in $libraries; do
+            versions=$(otool -l "$library" | awk '/minos|LC_VERSION_MIN_IPHONEOS/ { if ($1 == "minos") print $2; else { getline; getline; print $2 } }' | sort | uniq -c)
+            echo "$library:"
+            echo "$versions"
+            echo "$versions" | awk '$2 != "16.0" { wrong = 1 } END { exit NR == 0 || wrong }'
+          done
+
       # If only one of the two builds succeeded, that one is kept.
       - name: Collect the builds
         if: ${{ !cancelled() }}
@@ -553,7 +657,7 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
 
-      - name: Compare the plots of iOS with the stored ones
+      - name: Compare the plots and shapes of iOS with the stored ones
         if: ${{ !cancelled() }}
         run: |
           cargo build --release --locked -p cartesian-bridge --bin check-plots --target "$SIMULATOR_RUST"

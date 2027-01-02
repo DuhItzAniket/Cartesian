@@ -444,7 +444,7 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 ### Entry 044: Trial of the application
 - **Date:** 2026-12-28
 - **Question:** Can the plotter run unchanged in one application for five systems and the web, and do native code and WebAssembly give the same plots?
-- **Status:** Partly answered. Only Linux on x86-64 and Chromium were tested. The other systems wait for the first run of `.github/workflows/app.yml` and for a test on real devices.
+- **Status:** Answered for Linux, Windows and Android on one device each (see the test on real devices below), and for macOS and the iOS simulator on machines of GitHub with Intel processors. No Mac with an Apple processor and no iPhone was tested.
 - **Method:** `app/` with Tauri 2.13.1 and Svelte 5 ([ADR-009](ADRS/ADR-009-application-shell-and-third-party-code.md)). 32 stored plots, 16 with operations that IEEE 754 fixes and 16 with library functions, with a fingerprint over bounds, depth and label of every cell. Rust 1.100.1. The machine was shared with other work, so the times are only a guide.
 - **Result:**
   - Native code and WebAssembly give the same packed answers byte for byte for all 32 plots, in Node.js, in Chromium and in the Linux application.
@@ -456,7 +456,128 @@ Marked numbers in the new entries come from the ledger `benchmarks/claims.json`.
 - **Fault found by the tests:** The numbers on the axes were first drawn over the curve and covered marked cells. The marked cells are now drawn last.
 - **Faults found by a review and corrected:** In the application a lock was held during the whole plot, so the window froze when the input changed while a slow plot ran. The curve and the word "Enclosed" of the former equation stayed beside a new one until its plot was finished. Errors named internal tokens and sometimes the wrong place. For each there is now a test.
 - **Slowest plot:** The limits admit slow equations. One of 886 characters, a sum of 99 general powers, took about 20 seconds at depth 10 in WebAssembly.
-- **Decision:** The gate of phase 1 is open until the application was tried on a laptop and a phone.
+- **Test on real devices**, 28 December 2026, workflow run 52288059090, version 0.8.0-trial.1, reported from the laptop of the maintainer:
+  - Laptop Lenovo 83DG, i7-14650HX, Windows 11 26H2, WebView2 159: 32 of 32 plots equal; `sin(x*y) = 0` at depth 8: 3.6 ms (median of 15).
+  - Phone Motorola moto g35 5G, Android 15, WebView 159.0.8154.107: 32 of 32 plots equal; the same plot 11.0 ms. Start in 0.3 s. Zoom by button, moving, typing and turning the phone worked.
+  - While dragging without a pause on the phone, 57 of 393 pictures (14.5 %) were late.
+  - Not tested: pinching, and the warning of Windows after a download with a browser.
+  - Seen on both devices: numbers of the axes are hard to read where the curve crosses them. On the laptop at 150 %: the last buttons touched the border of the window, the steps of depth 8 looked coarse, and the window had the wrong title.
+- **Test on Apple systems**, 28 December 2026, workflow run 52312143668, commit `472dfaf`: 32 of 32 plots equal on macOS (x86-64) and in the iOS simulator (x86-64), and the application started on both. The universal macOS application and the unsigned iOS application for devices were built; their code for Apple processors was not run. Two attempts to package the iOS application had failed before. The first correction (one version of Xcode for the whole computer) did not change the error; asking for any simulator instead of a named one did (`app/scripts/intel-mac/xcodebuild`).
+- **Decision:** The gate of phase 1 (installation on both devices, typing, less than about 100 ms on the phone) is met.
+
+### Entry 045: Graph view of the application
+- **Date:** 2026-12-28
+- **Question:** Can the page be built as designed without weakening what "Enclosed" says, and does the new formula reader change any stored plot?
+- **Status:** Built and tested on Linux, x86-64, in Chromium 159 and as a deb package. No other browser, system or device was tested, and nobody outside the project has used it, so the gate of phase 3 is open.
+- **Reader:** With `abscissa::notation` in place of `parse_implicit` all 32 stored plots keep their fingerprints, natively and as WebAssembly. The reader exchanges the sides of `F = y`; the application keeps left minus right, because the signs of the tiles are explained with these words.
+- **Printed formulas:** The tree of printed parts was written in one line and read again for all formulas of the tests of the reader, 400,000 random inputs among them. The expression was the same, also where the tree says that a multiplication sign may be left out.
+- **Proposals:** For all 759,375 rows of five tokens out of fifteen, every error names a place, and every proposed equation can be read.
+- **Drawing:** For six curves, three views, five widths of lines and two orders every pixel with a marked cell shows the full colour of a curve that marks it. In Chromium the table of cells of four curves was compared with the pixels of the canvas at 1440 × 900 and at 390 × 844 with three pixels per unit; no pixel was wrong.
+- **Sign test:** `(x^2 + y^2 - 9)^2 = 0` at the 1,050,625 points of a grid of 1,024 by 1,024 cells on [-4.5, 4.5]²: the sign never changes. The first page computes this on the device. It says something about this method and this equation only.
+- **Palettes:** Text has a contrast of at least 4.5 and curves of at least 3 on every ground in all ready palettes. Curves and the colour of "Enclosed" differ by at least 8 (OKLab × 100) for normal, red-blind and green-blind eyes in the standard palette and for blue-blind eyes as well in the colour-blind safe one, in a simulation after Machado et al. (2009). No person with a colour vision deficiency has checked them.
+- **Accessibility:** axe 4.14.1 finds no violation in the tested states. This does not replace a test with a screen reader, which is open.
+- **Times:** On a shared machine with four cores, view 10 by 9.75, depth 11: the elliptic curve about 10 ms, `sin(x^2+y^2) = cos(xy)` 91 ms, the dense example 0.2 s, all natively or as WebAssembly in one run each. While the plot is dragged at 1440 × 900 with two pixels per unit, a picture takes about 16 ms in the median. The slowest equation of entry 044 takes 13 s at depth 10 and 53 s at depth 11.
+- **Stack:** The deepest admitted equations need less than 512 kB in an optimised build. Without optimisation some need up to 2 MB; the test uses 4 MB there.
+- **Faults found by the tests and by looking at pictures:** a menu under the plot on tablets, a page wider than the screen at 200 % text, formulas cut off without a sign of it, a loop between the drawing and the place of a box, a box that lost its field when it was opened by a click. All are corrected.
+
+### Entry 046: Corrections of the Graph view after two reviews
+- **Date:** 2026-12-28
+- **Question:** Two reviews used the finished Graph view as a stranger would. Where did it say or draw something false, lose work, or fail a beginner?
+- **Status:** Corrected and tested on Linux, x86-64, in Chromium 159 and as a deb package. The Graph view has still not been on a phone, and the gate of phase 3 is open.
+- **False statements found:**
+  - While the view moved, the page said "no point of equation 1" for a view that contained a circle, for as long as the pointer moved. The delay for the honest text was counted from the last movement, not from the last valid answer, and plots longer than a second were given up at every movement. Now nothing is stated while something moves.
+  - The box of the trace kept the number of a cell when the result changed, and called a cell at radius 2.4 an undecided cell of a circle of radius 3. It now keeps a point and looks for the cell in the result that is shown.
+  - With a slider, the curve of a former value stood in full colour. Now it is dotted when it is older than a tenth of a second.
+- **Loss of work found:** The Linux application overwrote a project file that it had just refused to open, because the path was taken over before the page had read the text.
+- **Functions with a limited domain:** `y = ln x` left 49.94 % of the first view undecided and `y = sqrt(x)` 33 %, drawn as solid colour. The intervals were right, since they speak only about points at which the function is defined, but the plotter had no way to say that there are none. The evaluators now return whether a function is defined everywhere, nowhere or possibly somewhere on a box (`abscissa::Domain`), and the plotters exclude tiles on which it is defined nowhere. Check: 4,000 random expressions with 24,000 points against multiple-precision arithmetic. Of 5,278 points at which the function is undefined, 4,386 lay in boxes that were recognised as such, and no point with a value did.
+  - One of the 32 stored plots changed, `x*ln(x) = y`: 696 marked cells instead of 11,448. Two plots with a limited domain were added. The counts of `bench_implicit1k` are the same as before.
+  - Poles such as those of `y = 1/x` stay undecided. The plotter now says in which cells the function is not certainly defined; they are drawn as thin lines and counted.
+- **Slow plots:** The plotters can be given up at every tile. Six abandoned plots of 50 s each no longer delay a following one; before, a circle had to wait 58 s in the application. Slow equations show a picture of depth 8 first.
+- **Moving the picture:** The finished picture is moved and the new one is made less often. In Chromium at 390 by 844 with the processor slowed down four times, on a shared machine, 3 to 17 of about 300 pictures came later than 25 ms with two curves, against 78 and 87 before. This is no measurement on a phone.
+- **What the former tests had missed:** They filled fields without a tap or a click, looked at the page only at rest, and compared pixels only for curves of equal depth. In the figure as SVG a finer curve covered half of the cells of a coarser one.
+
+### Entry 047: Second test on real devices, Graph view
+- **Date:** 2026-12-28
+- **Question:** Does the Graph view hold on the laptop and the phone of entry 044, and what do they show that the tests on Linux did not?
+- **Status:** The plots are equal on both devices. Four faults and five smaller ones were found. They are corrected and tested on Linux, x86-64, in Chromium 159; the corrections have not been on a device, and the parts for Android were not built where they were written. The gate of phase 3 is open.
+- **Test**, workflow run 52321169033, commit `49aae17`, reported from the laptop of the maintainer:
+  - Laptop Lenovo 83DG, Windows 11, WebView2 159: 34 of 34 plots equal; `sin(x*y) = 0` at depth 8: 3.4 ms (median of 15).
+  - Phone Motorola moto g35 5G, Android 15, WebView 159.0.8154.107: 34 of 34 plots equal; the same plot 10.8 ms.
+  - Late pictures on the phone: 19 of 1042 (1.8 %) and 11 of 1049 (1.0 %) while dragging for 10 s; 33 of 226 (14.6 %) while moving the two sliders. The first version had 57 of 393 (14.5 %) while dragging, but it was measured with several short swipes, so the comparison is not exact. Windows was not measured.
+  - Pinching and turning worked. Both were simulated through adb and not done by hand.
+- **Faults, their causes and what holds now:**
+  - *Back on the phone left the application while a menu was open, and Undo was empty afterwards.* Nobody listened to Back. Undo was lost because Android 13 and later move an application into the background only if the home screen has started it; in every other case Back ends it (read in the source of Android 14 and 15, `ActivityClientController.onBackPressed`). Now Back closes what was opened last, and with nothing open the application goes into the background without being ended. The last 50 steps for Undo are also kept on the device whenever the page is hidden, so that they survive the end of the process. In the first version of this correction the page listened to Back only while something was open. In the emulator (run 52373938457) Back then left the application with the keys for formulas and with the settings open, while the same steps had passed in the run before. The cause inside the system was not found. The page now listens all the time and asks to leave when nothing is open; the check repeats Back with the settings eight times.
+  - *Clock and symbols white on white, with a light application on a dark phone.* The generated activity chooses them after the system. Now the page says whether it is dark. By the source of the parts used, iOS had the same fault, and on Windows only the title bar differed from the page; it can be read in both cases, because the system draws all of it.
+  - *`y = ln x` as second equation without hatching and tint, while the button for the tiles was on.* The tiles belonged to the first equation, which was hidden. Now they belong to the selected equation if it is shown, otherwise to a shown one, unless the user has chosen one.
+  - *Status line cut off at the default size of the window.* Now parts of it give way in a fixed order.
+  - *Numbers of the axes* could move up to 60 units away from their tick, and in the preview of a figure the same distances were larger in relation to the picture. Now a number stands at its tick or is left out.
+  - *Export window* with two scrollbars, a dialog for every file and the wrong proposed name; a tooltip over the menu of the project; *New project* over unsaved work without a word. All corrected; Undo now also restores the file to which a project belongs.
+- **Moving a slider:** In Chromium at 390 by 844 with the processor slowed down four times, the page worked longer than 16 ms on 172 and 175 of 231 and 234 new curves: each was drawn as a whole within one refresh of the screen. Pictures that take long are now made in parts of about 5 ms, and the former picture stays until the new one is complete: 25 and 30 of 222 and 218. Late refreshes went from 39 and 52 of about 840 to 21 and 19 of about 790 on a machine that was shared with other work. This is no measurement on a phone.
+- **Relatives of these faults, looked for afterwards:** the keyboard of the system left no room for the open line on a phone; on Android the page would lie below the bars of the system with a web view before version 136, and the keyboard would cover it before version 139 (from the documentation of the web view, not seen); now the activity gives the page the free part of the window itself; the export window had two scrollbars again on a phone on its side; the line below the plot was too full on tablets of 900 pixels.
+- **Review of the corrections**, the same day, without a device. Two of them had made something worse:
+  - *An axis could be without any number* where curves cross both borders, for example in "Rings" on a phone (0 numbers on both axes in a plot of 390 by 420). Now the numbers stand inside the plot in that case, at the end of long ticks. A view such as sin(20x) sin(20y) = 0 has no room for any number; the page then names the view in words.
+  - *The page could say "Enclosed" over a picture of former values.* A picture that is made in parts comes later than its result, and the words waited for the result only: up to 12 refreshes in twelve movements at 1600 by 1000 with two pixels per unit and the processor slowed down four times. The words now wait for the pixels, and a test compares both after every refresh. The same test showed that the description of the plot for screen readers had always named a new text for a moment together with the result of the former one; corrected.
+  - The former test had asked the state of the page and not the canvas for the age of the curve. Measured at the canvas, under the same conditions, the oldest curve in full colour was 216 to 365 ms old in three runs, against 368 and 462 ms in the review. A picture in parts is now finished at once after 60 ms, and on a device that needs more than 40 ms for one the moving picture has one pixel per unit. The machine was shared with other work.
+  - Older faults found on the way: a project saved as "New project" made the menu of the project unusable for good, because its entries were told apart by their names; the key Return replaced files in the question about existing ones; Undo was lost if the application ended while the examples lay over a project; a larger standard font of the browser pushed the tools under the inspector.
+- **What the former tests had missed:** They had no Back button, no colours of the system beside those of the page, no keyboard that takes room, four sizes of windows, and equations that were always shown.
+
+### Entry 048: The C++ engines in the application
+- **Date:** 2026-12-28
+- **Question:** How can the C++ engines run in the application on every system and in the browser, and do they give the same results there?
+- **Status:** Works on Linux (x86-64, and ARM64 in the emulator QEMU) and as WebAssembly in Node.js 22 and Chromium 159. The builds for Windows, macOS, Android and iOS are described in the workflow and have not run. No view of the application uses shapes yet.
+- **Decision:** Emscripten 7.0.5 for the C++ files of the web version, linked by Rust into the one module; the compiler of each system elsewhere ([ADR-010](ADRS/ADR-010-cpp-engines-in-the-application.md), with the table of the trials). The simulation engine compiles and runs the same way.
+- **Two causes of differences found:**
+  - The vertices of a mesh had other numbers with GCC than with Clang, because three calls that number vertices stood in one list of arguments, whose order of evaluation is open. The shape was the same. The calls now follow one another.
+  - `x^2` was computed by `pow`. The functions `pow` of glibc and of WebAssembly differ in the last digit for some squares. The application now writes integer powers as products before it hands the tape to C++. The plotter is unchanged.
+- **Result:** 22 stored shapes that use only operations fixed by IEEE 754 are equal bit by bit in all three builds. 10 with sin, cos, exp, ln, general powers or rotations have equal numbers of parts and agree up to 1e-11 in area, volume and distance. Moving these surfaces by 1e-13 changes no number of parts.
+- **Meshes:** The edges are now numbered without a hash table and the samples are taken eight at a time. 72³ cells of a surface with five holes: 57 instead of 73 ms on the same shared machine. All published numbers for the sphere and the torus, except the times, came out the same again.
+- **Times,** the same machine, best of seven, with analysis and packing: that surface with 187,656 triangles 87 ms as WebAssembly, with the measured distance at 1.3 million points 257 ms; z = (x² + 3y²) e^(1-x²-y²) on 120 by 120 cells 9 ms, against 148 ms by tetrahedra on 120 × 120 × 74. A section takes 5 ms in Chromium.
+- **Checks against known values:** tables in [METHODS, sections 10 and 11.4](METHODS.md#10-surface-meshes).
+
+### Entry 049: The picture in space
+- **Date:** 2026-12-28
+- **Question:** Does the drawn picture show the mesh of the engine, does turning compute nothing, and is it smooth?
+- **Status:** Works in Chromium 159 and in the Linux package under a virtual display (WebKitGTK), light and dark, at 1440 × 900, 1024 × 768, 390 × 844 and 360 × 640, with text up to 200 %. Not run on Windows, macOS, Android, iOS, Safari, Firefox or any device with a graphics card.
+- **Picture against mesh:** all 187,656 triangles of the surface x⁴ + y⁴ + z⁴ − 5(x² + y² + z²) + 11.8 = 0 were projected by the test from direction and elevation alone and compared with a picture of the screen, four views at two sizes. No pixel of the mesh is missing; at most ten pixels of a picture lie more than one pixel outside it.
+- **Section:** the undecided cells of the plotter, taken from the exported table, all lie under the drawn line, for z = 1.5 and x = 1. In unit tests the enclosed cells contain the cut of the mesh for five planes, three along the axes and two slanted.
+- **Turning** sends no job to the engine; the test counts them.
+- **Smoothness, only without a graphics card:** Chromium draws with the processor here. While the surface with 187,656 triangles turned, 156 of 454 pictures at 1440 × 900 and 150 of 373 at 390 × 844 came later than 25 ms; with the processor slowed down four times 151 of 341. The scripts of the page took about 1 % of the time. z = (x² + 3y²) e^(1−x²−y²) with 28,800 triangles: 4 of 439. Shapes in four dimensions, which need no WebGL: none of 443.
+- **Causes of slowness that were removed:** smoothed edges by the driver (now only with a graphics card), thousands of small rectangles drawn as instances, and a flat picture of the section that was drawn again with every movement.
+- **Faults found by the tests:** the first page asked for its small pictures again and again; playing made every picture a step of undo; the focus of the keyboard changed the picture on its way through the list.
+- **Open:** the same measurement on the phone and the laptop; a gate for smoothness was never fixed as a number, only "smooth turning".
+
+### Entry 050: Corrections of the picture in space after two reviews
+- **Date:** 2026-12-28
+- **Question:** Two reviews used the built application, one for correctness and one for its use. Which of their findings are faults, and are they gone?
+- **Status:** Corrected and tested in Chromium 159, in Node.js and natively on Linux. Nothing of it was run on Windows, macOS, Android, iOS, Safari, Firefox or a device with a graphics card, and the workflow did not run.
+- **Two false statements:**
+  - "Parts smaller than a cell can be missing" is not the whole truth. In the box −5 to 5, (x² + y² + z² − 9)² (x² + y² + z² − 1) = 0 showed only the sphere of radius 1, labelled Measured. Marching tetrahedra need a change of sign. The bridge now examines the cells away from the triangles with interval and affine arithmetic: 8,840 cells of this surface cannot be excluded, and the page says so. For the five ordinary surfaces of the test, with 72³ cells, none is left, so there the statement is stronger than before: parts can be missing only in cells with triangles and in those that touch them. This is a statement of interval arithmetic under the assumptions of the plotter; the surface keeps its label.
+  - The slice of the cube with a corner along the fourth axis had 12 corners at s = 0 and 8 at s = ±1 instead of 6 and 4. The angle 35.264390° is rounded, so corners lay 4e-9 beside the plane and were cut off one by one. Corners within 3e-7 of the size now count as lying in the plane. All marks of the four positions are tested in C++ and through the bridge.
+- **Hemisphere:** z = √(1 − x² − y²) on 40 × 40 cells had an area of 4.87 instead of 2π = 6.28, because every triangle with a corner without a value was left out. With the edge looked for between the points it is 6.29. This is the only one of the 32 stored shapes that changed.
+- **A fault that the new tests found:** on narrow phones a formula that needed about the whole row changed between one and two lines without end. Its place is now compared with the same width in both cases.
+- **Tests:** 183 in the browser, 114 in Node.js, 14 for surfaces and polytopes in the bridge, and the C++ suites; new ones for every finding that can be tested here. Late pictures while turning without a graphics card: 154 of 470 at 1440 × 900 and 125 of 366 at 390 × 844, as before.
+- **Cost:** the search for missed cells makes the last step of the surface with 187,656 triangles longer, natively from 194 to 308 ms (median of seven) on the shared machine. The surface is seen before that.
+- **Changed after the review of use:** equal lengths as the rule, the first formula with z opens space, a turn about the point under the pointer, and the rest of the list in the [changelog](../CHANGELOG.md).
+- **Not followed:** looking along an axis in perspective puts numbers over the surface. Changing to a parallel projection by itself, as Blender does, would change a setting that the user chose; it is left as it is. An angle such as 35.26439 stays in its field with all digits, because a rounded number is never shown as the value; captions round it.
+- **Open:** z = f(x, y) is not examined for missed peaks; the edge of the domain for F(x, y, z) = 0; everything that entry 049 leaves open.
+
+### Entry 051: The corrections of the Graph view in the application with space
+- **Date:** 2026-12-28
+- **Question:** The corrections after the second test on devices (entry 047) and the picture in space (entries 048 to 050) were made side by side. Do the corrections hold in space as well, and does the merged application read the files of both?
+- **Status:** Merged and tested on Linux, x86-64: in Chromium 159, in Node.js, natively, and as a deb package under a virtual display, all without a graphics card. Nothing of it was run on Windows, macOS, Android, iOS, in an emulator or by the workflow.
+- **State:** Merged are the commits of the Graph view up to `18fdf0e`, in two steps, because four of them came while the first step was being tested. With them the page answers Back all the time, and colours for the pointer apply only where there is one, in space as well.
+- **Numbers of entries:** Both branches had an entry 047. The one on the devices keeps its number. The three on shapes and space, called 047 to 049 in the messages of their commits, are 048 to 050 here.
+- **Back on Android** closes in space what was opened last, for example a menu, the properties, a section that the user has switched on, playing, a tool, and the keys. A section that came with a file is part of the project and stays.
+- **Files:** A figure, a mesh or a table of a section and the files saved with it need one dialog and get one name; tested for SVG, PNG, STL, OBJ and both kinds of CSV with stand-ins for the commands of the application.
+- **Project format:** One version 2, with space and with `tiles = selected`. Ten stored files, written by the code of four earlier commits and by this one, open without a note and keep their meaning. The first versions with space wrote `tiles = off` when the plane was empty, so `off` counts as `selected` in such a file. The steps for Undo that survive the end of the application contain the picture in space now; steps kept by an earlier build are dropped once, the project is not.
+- **Words and pixels:** A test compares the statement with the drawn surface after every refresh while a slider moves, with the processor slowed down four times. With WebGL2 both change in the same refresh, also without a rule for it. Without WebGL2 the page had stated the new result over the former picture, because the simple drawing gets a coarser mesh of its own first; now the words wait for it.
+- **Faults found on the way:**
+  - A surface that came from a file or a former start with the plane only kept the box from -5 to 5 when it was drawn in space: `z = 10x` was cut off at 5. Its heights are looked for now.
+  - After a look into space the first equation of the plane was selected and not the one before, and the tiles moved with it.
+  - The choice between plane and space had made the bar of the tools too full in windows of 900 to 950, 1200 to 1230 and about 1300 units. In a window of 480 by 320 the line below the picture lay outside, and in low windows the examples of the first page and the button for the slice were covered.
+- **Not carried over:** Pictures in parts (entry 047) concern the plane only. In space a coarse surface is computed and drawn first. While a slider moved in a window of 390 by 844 with two pixels per unit and the processor slowed down four times, 83 of 102 refreshes for z = a sin(x + y) and 58 of 123 for a surface of the fourth degree came later than 25 ms, the longest after 50 ms. Here the processor draws in place of a graphics card, so this says little about devices.
+- **Tests:** 224 in the browser, 132 in Node.js, 44 in Rust for bridge and shapes and 19 for the commands of the application; 34 stored plots and 32 stored shapes; the C++ suites for tapes, meshes, surfaces and polytopes. The check for the Android emulator passes on the page of the application with played answers of adb and finds all seven faults that are played to it.
+- **Open:** Everything that entries 047 and 049 leave open: the corrections and the picture in space on the laptop and the phone, and the first run of the workflow with the C++ engines.
 
 ### Entry 051: Hybrid method, trained lists with a slot for the network
 - **Date:** 2026-12-28
@@ -524,7 +645,126 @@ Earlier methods on the same records, common refit. The rules and settings of the
   - *A comparison against the network* used the constants as written, which would have counted against it, because its four digits are meant to be refitted. It now uses the common refit. This was found while correcting, not by the review.
   - *Earlier lists, PySINDy and Operon* were missing. All can answer the new inputs now. The two programs take part in comparisons that decide nothing, since they do not know the training corpora.
   - *Smaller ones:* numbers beyond 10⁶⁰ are refused instead of answered wrongly, both programs want 8 points of a trajectory, laws that agree in the whole range are listed once, the count of laws that are not separated no longer ends with the list, and inputs and answers of the new records lie in separate folders.
-- **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written.
+- **Note on numbering:** Entries 045 to 050 belong to branches on the application that were not merged when this was written. Number 051 was given twice, on the branch of the application and here. Both are published, so both keep it, and texts name the subject beside the number.
+
+### Entry 052: Systems of differential equations in the application, without a picture
+- **Date:** 2027-01-01
+- **Question:** Can people type a system of differential equations as they write it, and does the application say correctly how far its solution can be trusted?
+- **What was built:** text to system, runs with a comparison, saving, requests for WebAssembly and native code, and the calls for the page. No page shows them. The C++ engine was not changed. Ordinary equations only: fields, many particles, a Hamiltonian as input, own spacetimes and changes during a run are not part of it, so phase 4c of the plan is not finished.
+- **Result:** the predictions of the design, from a copy of the explicit method in Python, agreed with the engine in all steps and errors that were compared, for example 281 steps and an error of 1.37e-8 for the oscillator to t = 20, and 4,841 steps and agreement to t = 21.4 for the Lorenz system. The guess of fewer than 2,000 steps of the implicit method for the stiff example was far too high: it takes 74. The numbers stand in [METHODS.md, section 8.4](METHODS.md#84-general-systems).
+- **Evidence:** a run is "Measured" only if a second run with a hundredth of the tolerance agrees within 1 % of the range of every state and ends at the same place. Two tests show the limits of this: an impulse that is shorter than the steps is missed by both runs, and the result is called Measured although it is wrong; a condition that only the finer run notices makes it a Preview.
+- **Review on the same day**, by an engineer who had not written it: random systems against SciPy (760 runs, 461 of them Measured, 448 of these with a reference that could be computed: no state was off by more than 1.1 % of its range), random requests, damaged files, WebAssembly against native code. Corrected:
+  - A condition that lost its value, at a pole or at the border of the domain, no longer held, and the run went on behind it and was called Measured.
+  - x' = x "grew without bound near t = 707". e^t is finite there; the numbers end.
+  - `y >= 0` ended the run of a rocket at rest on the ground at t = 0.
+  - A saved run was shown for any system beside which it stood in a file, also as Measured. A run stopped while it was opened went on.
+  - Ends within a few units in the last place of the start gave an internal error or rows with equal times, the last state of a run with a condition was not compared, and project files left out lines of systems that the engine reads.
+- **The reader** got primes. The former and the new one were compared on 6,000,000 random inputs without declared primes, 834,014 of them readable: same trees, warnings, errors and printed forms. This comparison was done once and is not in the repository.
+- **Checked on:** Windows 11, x86-64, native and as WebAssembly in Node.js. Not on a phone, and no time was measured there. A piece of 200,000 evaluations takes about 16 ms as WebAssembly on this laptop for the Lorenz system.
+
+### Entry 053: Simplified and derived equations in the application
+- **Date:** 2027-01-01
+- **Question:** Can the search of Abscissa and its derivative serve typed equations, with a statement about the domain, on every system and within a known time?
+- **Status:** Works natively and as WebAssembly in Node.js 22 or later on one laptop with Windows 11, x86-64. No page shows it, no phone ran it, and Lean was not available on that laptop: the step of the workflow that gives the certificates to `axioma-check` has not run.
+- **Predictions:** the texts, conditions and numbers of steps for 17 equations were written down before, from a port of the search in Python. All agree with the program, and 11 certificates are equal byte by byte. Of 17 texts of derivatives two are printed in another order of their factors, because a later step sorts them: `6*x*(x^2 + 1)^2` and `-sin(x)*sin(y)`.
+- **Random test:** 60,000 equations. Original and simplified form, read again from their texts, were enclosed at 724,345 points, and the enclosures met at all of them; half of the points that were tried have whole coordinates. At 22,174 further points the original has no value and the new form has one; a condition of the result was violated at every one. The slopes agreed with difference quotients at 743,210 points.
+- **Found by the tests:**
+  - Exact arithmetic on doubles makes `1.1x - x` to `0.10000000000000009*x`. Such a result is now searched again with decimal numbers that cannot be added.
+  - `t + x - x` becomes `t`, and `y = t` is read as a curve over t. The text is then `y(x) = t`.
+  - The comparison of a derivative failed for correct formulas where rounding decides, as for the sine of a number with 20 digits. Such points are recognised by interval arithmetic and left out.
+- **Found by a review:** 36,000 other equations were compared with mpmath at 60 digits, and their 7,185 certificates replayed by a second program in Python that follows the Lean sources. Before the corrections such a comparison showed two errors:
+  - `x^a + 0 ln(x)` became `x^a` without the condition x > 0, because `x^a` was taken to need it as well. For a = 2 it does not. The random test had no whole coordinates and could not see this; it has them now.
+  - Results with e·e could not be typed, because `e^2` is read as a value of the exponential function.
+- **Times:** at most 2 s natively and 1 s as WebAssembly for the slowest request found, the derivative of 98 nested `min`, which is then refused as too long. An earlier version of this entry said 0.4 s. All limits count work.
+- **Open:** times on phones; the run of the workflow with Lean; odd roots; rules with conditions such as x/x = 1, which need a new format of the certificates.
+
+### Entry 054: Laws from measured pairs in the application, without a page
+- **Date:** 2027-01-01
+- **Commits:** branch `next-law`, local
+- **Question:** Can the application search for laws with the engine of the hybrid method (entry 051) without changing what that engine chooses, and how long does it take?
+- **Engine:** Three functions were added to the C interface: signs as bits, texts in full precision, and the deviation of every point. Fit, ranking, rules, JSON and state file are as before. The answers to all 55 calls in `test_laws.cpp`, 17 of them refusals, and those to 13 further cases with 10 and with 1,000 laws are byte for byte the same before and after, with MSVC 14.44 and with GCC 13. The suite passes with MSVC, Clang 23 and GCC, there also under the address and undefined-behaviour sanitizers. `test_hybrid_native.py` passes: Python and C++ choose the same laws on its own new draws.
+- **Warnings:** `hybrid_notice.py` was run with the changed engine (Clang 23, Windows). 39 of its 40 situations have the counts of `benchmarks/results/hybrid_notices.json`. In "one wrong point of 25, 2 standard deviations, uncertainties" a point is named in 111 of 120 sets and not in 110. The unchanged engine gives 111 here too, with MSVC and with GCC, so the difference does not come from this change; its cause was not looked for. The stored file was not replaced.
+- **Open:** `HANDOFF.md` also asks for `hybrid_native.py` on the validation records after every change of `laws.cpp`. The records are not in the repository folder of this machine, so this comparison **was not run**. It has to be before the protocol is registered.
+- **Application:** job 9 of the bridge, natively and as WebAssembly, for 5 to 10,000 pairs with or without uncertainties. Eleven stored cases give the first law of the reference in Python. A law that does not describe the data comes back in a form that no page can take for a result. Tables are read from files and pasted text. Trajectories are left for later.
+- **Time of one search** on a laptop (Core i7-14650HX, Windows 11, one thread, 79 to 85 % of the processor used by other programs, best of five). They are no benchmark:
+
+| Pairs | native (MSVC) | WebAssembly (Node.js 25.9) |
+|---|---|---|
+| 25 | 0.26 to 0.60 s | 0.20 to 0.50 s |
+| 100 | 1.5 to 1.8 s | 1.6 to 1.8 s |
+| 500 | 6.0 to 7.3 s | 7.4 to 9.6 s |
+| 10,000 | 6.3 to 8.9 s | 7.2 to 10.3 s |
+
+  The ranges are over three sets: an exponential decay from 5 to 1 with noise of 0.05, the same with its uncertainties given, and sin(x²) tanh(x), which is in no list. The plan asks for a median of 0.2 s on a laptop and 1 s on a phone for laws. The laptop misses it with 25 pairs by a factor of up to 3, with 500 by a factor of 30 to 37. No phone was measured. The time can be lowered by comparing the structures on fewer points first; that changes the method and needs Python, both comparison runs and an entry of its own.
+- **Stop:** the longest time between two questions of the native engine was 65 ms, and 84 ms in a later run with 10,000 pairs and 50 laws.
+- **Check by a second engineer:** 109 ordinary sets of pairs and 700 with extreme numbers were searched natively and as WebAssembly. For the ordinary ones every returned law was computed again in Python from its text; deviations, misfit, explained share and χ² agree. Both builds give the same first law or the same refusal for all ordinary sets and for 696 extreme ones; in the other four, several laws without meaning fit almost equally well. Four faults were corrected, without a change of fit, ranking or JSON (829 sets byte for byte the same):
+  - *A false constant.* y = 10⁷ + 2 sin x with noise of 0.01 came back as a constant that explains everything, because the engine takes deviations below 2·10⁻⁶ of the largest |y| for rounding. Such data are refused now with what to do, and the explained share comes from the deviations.
+  - *A printed law that was another curve.* With six digits 52 of 4,117 laws for ordinary data lay further from the fitted curve than a tenth of their misfit and 10⁻⁵ of the range. The printed law now has as many digits as it needs.
+  - *A lost row.* A first row of a table with a missing value was taken for names or units and disappeared without a word.
+  - *Old encodings.* The native application read the bytes 128 to 159 as control characters, the browser as signs, among them the dash that some programs write for a minus. Both read signs now, and the dash before a number is a minus.
+
+### Entry 055: Algebra, runs and laws in one application
+- **Date:** 2027-01-01
+- **Question:** The parts of entries 052 to 054 were made side by side on three branches. Do they work together, and how large and fast is the result?
+- **Status:** Merged on the local branch `app-next`. The conflicts were in documents and in one test only. That test had expected refusals from the parts; it now asks one engine, through both interfaces of the page, for every kind of answer. Behind the native one stands the WebAssembly module there; compiled native code is tested in Rust. No view shows the parts, and no gate of the plan is met.
+- **Tests on one laptop** (Core i7-14650HX, Windows 11, cargo 1.99): 136 in Rust for bridge and shapes, 21 for the commands of the application, 209 in Node.js, 224 in Chromium 161 without a graphics card. 34 plots, 32 shapes, 11 runs and 11 searches are as stored. The workspace at the root has 163 tests without `cartesian-cli` on Windows, and 190 with it in Ubuntu 24.04 under WSL with Rust 1.100.1 and GCC 13. All 18 C++ suites pass with MSVC; the options that `cl` does not know were translated outside the repository.
+- **Size:** the WebAssembly module has 1,486,384 bytes, compressed 539 kB, and no imports. Before the three parts it had 651 kB. The technical review of the design expected about 1.1 MB, which was too low.
+- **Times** on the same laptop while other programs used between a fifth and nearly all of the processor; lowest and highest of five, for searches with 100 pairs and more of three. They are no benchmark:
+
+| Work | native (MSVC) | WebAssembly (Node.js 25.9) |
+|---|---|---|
+| Lorenz system to t = 40 with its comparison | not measured | 13 to 25 ms |
+| Stiff van der Pol oscillator to t = 100, implicit / explicit | not measured | 5 to 9 ms / 105 to 231 ms |
+| Laws from Boyle's 25 pairs | 0.6 to 0.9 s | 0.6 to 0.9 s |
+| Laws from 100 / 500 / 10,000 pairs of a decay with noise | 1.5 to 1.7 / 6.5 to 7.1 / 7.3 to 8.4 s | 2.3 to 2.5 / 7.3 to 8.9 / 7.9 to 8.5 s |
+| Simplify (x + 1)² - x² - 2x - 1 | 35 to 60 ms | 26 to 48 ms |
+| Simplify a product of 200 factors x | 0.23 to 0.34 s | 0.21 to 0.29 s |
+| Derivative of 98 nested `min`, refused at the end | 1.5 to 2.2 s | 0.5 to 0.7 s |
+
+- **Not run:** the workflow, any phone, macOS, iOS, Lean, the Python tests, and `hybrid_native.py` on the validation records.
+
+### Entry 056: One page for plots, surfaces, runs, laws and algebra
+- **Date:** 2027-01-02
+- **Question:** Can the page be rebuilt with far fewer words without a limit of a result being lost, and do the words of the engines hold when somebody searches for a false one?
+- **Status:** Local branch `app-next`, not published. Simulate, Data, Simplify and Derivative have views, and four pictures of one project keep their views. No gate of the plan is met, and nobody has used the page on a device.
+- **Decisions.**
+  - The line below the picture has one sign, one word and the limits of the word. A limit may be shortened, never dropped. The line is the same for all four pictures, and all sentences come from one file that knows nothing but results (`app/src/claims.ts`).
+  - Three words of evidence, no fourth. The steps of a simplification have a number and the sentence "replayed by this application, not by Lean"; its certificate is a file.
+  - The condition of a shorter form, such as x ≠ 0, stands behind the result and is repeated in the message when the result is taken over, because the new equation is drawn there too.
+  - Every picture has its own view. A scale that suits data would bend the circles of the plane.
+  - A law is never shown without the sign of its limits. Without uncertainties even noise comes back as a law.
+  - A former picture is dotted, a part that both runs do not confirm is dashed, and nothing else is either.
+  - There is one logo; the choice of a light one is gone.
+- **False words found by a search for them** (random systems, equations, surfaces and laws against SciPy and mpmath; done once, the programs are not in the repository):
+  - The run for the comparison had the same steps as the first one if the longest step was short, or if a condition ended the run early. In 1,100 random systems the former code gave 6 differences far below the error, the present one none; with a condition it was 2 of 750, now none.
+  - A derivative whose values are all too small for the computer, and a surface whose height exists on a line only, were called Measured. They are a Preview now.
+  - In about 13,000 simplified and 13,000 derived random equations, 40,000 points in empty tiles, 5,207 zeros of surfaces and 240 searches for laws no wrong word was left.
+- **Size on one laptop** (Windows 11, Core i7-14650HX): WebAssembly module 1,504,846 bytes, compressed 546 kB, no imports; the technical review of the design expected 1.1 MB. Script 600 kB, compressed 217 kB. The page reads 2.6 MB at the start, 0.4 MB of it the font for formulas.
+- **Times** on the same laptop in Chromium 161 without a graphics card, page from a local server, nothing cached, median of nine and range. They are no benchmark and say nothing about a phone:
+
+| | 1440 x 900 | 390 x 844, three pixels per unit | the same, processor slowed down four times |
+|---|---|---|---|
+| start to the empty plane | 105 ms (102 to 137) | 103 ms (90 to 106) | 351 ms (334 to 373) |
+| last letter of `y = sin(x)` to its curve | 65 ms (60 to 70) | 37 ms (32 to 42) | 163 ms (140 to 177) |
+| start to the curve of the last project | 139 ms (131 to 147) | 84 ms (78 to 102) | 346 ms (327 to 370) |
+
+- **Tests:** 148 in Rust for bridge and shapes, 278 in Node.js, 390 in Chromium. 34 plots, 32 shapes, 11 runs and 11 searches are as stored, natively and as WebAssembly.
+- **Not run:** the workflow, any phone, Firefox, WebKit, a screen reader, the native window with the new page, Lean, and `hybrid_native.py` on the validation records.
+
+### Entry 057: A line between right rows can be a wrong curve
+- **Date:** 2027-01-02
+- **Question:** Which words of the page are false although every number behind them is right?
+- **Status:** Local branch `app-next`, not published. Three reviews by people who had not built the page; each finding was repeated before it was corrected.
+- **Rows.** A run is kept at 2 to 20,000 times and drawn by straight lines. Two runs that resolve an oscillation agree in every row, whatever lies between the rows: x'' = −(2π 99.9)² x with 2,000 rows in 20 s was drawn with two periods in place of 1,998, as Measured with a difference of 0.005. The comparison of both runs cannot see this, because it compares rows.
+  - Now the finer run is compared with the drawn line: at the end of each of its steps and in the middle between two rows, as the distance from the line in the space of the time and all columns, each in units of its range. The distance in a picture of two of them is not larger. Above 1 %, which are about 16 rows per period of a sine, the run is a Preview.
+  - Without a comparison the run itself looks how far each column goes beyond the values of its two rows. This misses a line that only cuts a corner.
+  - **The same reviewers looked again** and found what the distance does not see. An oscillation that is at its two ends in rows that follow each other goes along the line several times: 50 Hz with 2,000 rows in 100 s was Measured. A column that goes back between two rows by some length is now away from the line by half of it. The end of a step that is longer than half a row was not looked at, so with 10,000 rows 150 Hz over 300 s was still Measured; now every step counts, and of 2,181 such motions with 1,000 to 20,000 rows none is. And 1/(x − 11) had the value −5.6 × 10¹⁴ in one row, beside which every other distance is small; the lowest and highest value of a quantity are looked at again a thousandth of a row beside them. That is done only if the row has the largest value seen anywhere: a sine of 70 Hz that is 0 in every row was called unbounded. Of the 353 runs of that review, 36 lost the word Measured: 35 of these kinds, and one with a spike of a quantity that is much shorter than a row.
+  - All examples are at least as Measured as before; the largest distance of a Measured one is 0.016 %. The van der Pol equation with μ = 1000 over several periods is a Preview now, since the spikes of its speed are shorter than a row. Two runs with 20,000 rows took half and two thirds more time for it; the examples take 6 to 27 ms as before.
+- **Constants.** With uncertainties, 3 tanh x came back as 11,313 e^(−0.446 |x|) sin(0.000317 x) with six digits each. The data know the product of two constants. A law is now marked if the standard error of a constant, from the slopes at the fit, is above a quarter of it and would be a tenth of that with the others fixed. In the 320 searches of the review 20 laws are marked, among them the 5 first laws of this kind for tanh and none of the right form. The fit, the ranking and the list are as before; that such a fit does not end in the smallest deviation is a limit of the method ([LIMITATIONS.md](LIMITATIONS.md)).
+- **The form.** In 26 of 100 laws without a warning the form was not the one that made the data. Every law therefore says that others can fit, and a line without another limit says it too.
+- **Refusals.** A formula such as x/0 had a derivative "where 0 ≠ 0". The first correction judged by the conditions and refused (−1)^t as well, which has values at whole t; the test with random equations found it. Now the interval of the whole formula decides.
+- **Tests** at the end of these corrections: 175 in Rust (bridge, shapes, native commands), 291 in Node.js, 403 in Chromium. 34 plots, 32 shapes, 11 runs and 11 searches are as stored, natively and as WebAssembly. The module has 1,528,645 bytes.
+- **Not run:** as in entry 056.
 
 ---
 

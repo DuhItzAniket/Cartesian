@@ -10,5 +10,5 @@ export function createEngine(): Engine {
     // reports for .wasm files.
     return WebAssembly.compile(await response.arrayBuffer());
   };
-  return new WasmEngine(load, () => new Worker(new URL("./wasm-worker.ts", import.meta.url), { type: "module" }));
+  return new WasmEngine(load, () => new Worker(new URL("./wasm-worker.ts", import.meta.url), { type: "module" }), undefined, true);
 }

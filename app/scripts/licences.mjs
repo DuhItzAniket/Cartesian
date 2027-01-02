@@ -101,9 +101,13 @@ if (refused.length > 0) {
 }
 
 // What the tools that make the packages add. It is in no lockfile. Taken from the source of
-// tauri-cli 2.13.1 and, for Linux, from built packages; to be compared again with every new version.
+// tauri-cli 2.13.1 and, for Linux, from built packages; to be compared again with every new version. The C and C++
+// libraries come with the compilers of the shapes (shapes/build.rs).
 const libraries = "libraries.txt";
 const added = [
+  ["Web version", "parts of the C and C++ libraries that come with [Emscripten](https://emscripten.org) 7.0.5: musl; libc++, libc++abi, libunwind and compiler-rt of LLVM; dlmalloc", "MIT; Apache-2.0 WITH LLVM-exception; CC0-1.0"],
+  ["Android", "the C++ library of the NDK (libc++, libc++abi, libunwind of LLVM), linked into the application", "Apache-2.0 WITH LLVM-exception"],
+  ["Windows", "the C and C++ runtime of Microsoft Visual C++, linked into the application", "terms of Visual Studio, which permit it"],
   ["Linux, deb", "`libgsttauriasset.so`: prebuilt [tauri-gstreamer-plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin) 0.0.2 with its Rust crates. Tauri adds it to every package; this application does not use it", "MIT OR Apache-2.0"],
   ["Linux, AppImage", `about 170 files of the Ubuntu system on which it was built, among them WebKitGTK, GTK, GLib, GnuTLS and cURL. \`…AppImage-${libraries}\` beside the AppImage names every file with package and version, and holds the notices that are not inside`, "their own, several LGPL-2.1-or-later"],
   ["Linux, AppImage", "the programs that start it: [AppRun](https://github.com/tauri-apps/binary-releases) and the [AppImage runtime](https://github.com/AppImage/type2-runtime)", "MIT, with parts under other licences"],
@@ -111,6 +115,12 @@ const added = [
   ["Windows", "WebView2 loader by Microsoft, linked from the crate webview2-com-sys", "BSD-3-Clause"],
   ["Windows, setup program", "[NSIS](https://nsis.sourceforge.io) 3.13 and [nsis_tauri_utils](https://github.com/tauri-apps/nsis-tauri-utils) 0.6.1", "Zlib, its LZMA module CPL-1.0; MIT OR Apache-2.0"],
   ["Windows, MSI", "dialogs and helper library of the [WiX Toolset](https://github.com/wixtoolset/wix3) 3.14.1", "MS-RL"],
+];
+
+// Copied into src/fonts from the packages of Fontsource, which take them from Google Fonts.
+const fonts = [
+  ["Source Sans 3", "Adobe, 2010-2020", "text, eight files with parts of the characters", "LICENSE-Source-Sans-3.txt"],
+  ["STIX Two Math", "The STIX Fonts Project Authors, 2001-2021", "formulas", "LICENSE-STIX-Two-Math.txt"],
 ];
 
 const table = (list) =>
@@ -125,7 +135,17 @@ The engines of Project Cartesian contain no third-party code. The application ad
 
 A part under MPL-2.0 is used unchanged; its source is at \`https://crates.io/crates/NAME/VERSION\`. The conditions of this licence concern its own files, not the rest of the application.
 
-The web version contains only the engines, the standard library of Rust and Svelte.
+The web version contains only the engines, the standard libraries of Rust, C and C++, Svelte and the fonts.
+
+The tools that compile the C++ engines are not shipped: the compiler of each system, and for the web version Emscripten 7.0.5 (MIT), which \`npm run emscripten\` fetches with a fixed checksum.
+
+## Shipped: fonts
+
+The icons, the logo and the pictures of curves were made for this project.
+
+| Font | Authors | Used for | Licence |
+|---|---|---|---|
+${fonts.map(([name, authors, use]) => `| ${name} | ${authors} | ${use} | OFL-1.1 |`).join("\n")}
 
 ## Shipped: packages of the page
 
@@ -173,9 +193,15 @@ for (const part of [...shipped(parts.npm), ...shipped(parts.crates)]) {
 for (const [file, label] of [
   ["tauri-gstreamer-plugin.txt", "tauri-gstreamer-plugin 0.0.2 (MIT OR Apache-2.0), in the deb package"],
   ["webview2-loader.txt", "WebView2 loader (BSD-3-Clause), in the builds for Windows"],
+  ["emscripten.txt", "Emscripten 7.0.5 (MIT), parts of its libraries in the web version"],
+  ["musl.txt", "musl (MIT), the C library in the web version"],
+  ["llvm-libraries.txt", "libc++, libc++abi, libunwind and compiler-rt of LLVM (Apache-2.0 WITH LLVM-exception), in the web version and in the builds for Android"],
 ]) {
   const text = readFileSync(join(app, "licences", file), "utf8").replaceAll("\r\n", "\n").trim();
   byText.set(text, [...(byText.get(text) ?? []), label]);
+}
+for (const [name, , , file] of fonts) {
+  byText.set(readFileSync(join(app, "src", "fonts", file), "utf8").replaceAll("\r\n", "\n").trim(), [`${name} (OFL-1.1), font`]);
 }
 const line = "=".repeat(72);
 const sections = [...byText].map(([text, labels]) => `${line}\n${labels.join("\n")}\n${line}\n\n${text}\n`);

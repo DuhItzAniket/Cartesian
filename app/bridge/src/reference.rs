@@ -1,6 +1,6 @@
 //! The stored set of equations whose plots every platform must reproduce.
 
-use crate::{Error, Plot, Request, View, plot};
+use crate::{Error, Method, Plot, Request, View, plot};
 
 /// `testdata/plots.txt`, also read by the tests of the page and by its device check.
 pub const STORED: &str = include_str!("../../testdata/plots.txt");
@@ -63,6 +63,10 @@ fn parse_line(line: &str) -> Reference<'_> {
     Reference {
         request: Request {
             equation,
+            names: Vec::new(),
+            values: Vec::new(),
+            method: Method::Interval,
+            tiles: false,
             view: View {
                 x_min,
                 x_max,
@@ -71,6 +75,7 @@ fn parse_line(line: &str) -> Reference<'_> {
             },
             depth: depth.parse().expect("a depth"),
             fingerprint: true,
+            section: None,
         },
         marked,
         excluded_tiles,

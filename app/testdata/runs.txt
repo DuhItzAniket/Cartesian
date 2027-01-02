@@ -1,0 +1,22 @@
+# Runs that every platform must reproduce, in WebAssembly and as native code.
+#
+# system, statements separated by semicolons | letter=value, ... or a minus sign | end, rows, method, tolerance | expected
+#
+# The absolute tolerance is a hundredth of the relative one. Expected: how the run ended, the evidence, the steps
+# of the run without those of the comparison | time, states and quantities in the last row. Numbers may differ
+# by 1e-9 of their size, or by 1e-9 below 1, and the steps by 1 percent, because the control of the steps uses `pow`
+# of the system.
+#
+# Computed on x86-64 Windows. Print the set with the values of the present platform:
+#   cargo run --release -p cartesian-bridge --bin check-plots -- --print
+x'' = -x; x(0) = 1; x'(0) = 0 | - | 20 2000 explicit 1e-8 | finished measured 281 | 20.0 0.40808205417414034 -0.9129452384565422
+x'' = -0.2x' - 4x | x(0)=1, x'(0)=0 | 30 2000 explicit 1e-8 | finished measured 809 | 30.0 -0.04900180579605728 0.023184371808127963
+x'' = -x + sin t; x(0) = 0; x'(0) = 0 | - | 20 2000 explicit 1e-8 | finished measured 1003 | 20.0 -3.624347992719066 9.12945250720282
+y' = x - y; y(0) = 1 | - | 5 500 explicit 1e-8 | finished measured 1000 | 5.0 4.013475893998171
+θ'' = -(g/l) sin θ; E = θ'^2/2 - (g/l) cos θ | g=9.81, l=1, theta(0)=2, theta'(0)=0 | 20 2000 explicit 1e-8 | finished measured 682 | 20.0 -1.999841043954383 0.05323906900772146 4.0823996932416255
+x'' = -x/r^3; y'' = -y/r^3; r = sqrt(x^2 + y^2); E = (x'^2 + y'^2)/2 - 1/r; L = x y' - y x' | x(0)=0.4, x'(0)=0, y(0)=0, y'(0)=2 | 20 2000 explicit 1e-8 | finished measured 391 | 20.0 -0.7700752558800676 -0.8941839684757642 0.7883448244066651 -0.12346157198623901 1.1020451269741758 -0.4999999934666824 0.8000000052539397
+x'' = -k x' v; y'' = -g - k y' v; v = sqrt(x'^2 + y'^2); y >= 0 | g=10, k=0.1, x(0)=0, x'(0)=3, y(0)=0, y'(0)=5 | 10 1000 explicit 1e-8 | condition measured 94 | 0.9309189409999141 2.359268367433753 2.1464996898453905 -1.2351231148954867e-15 -4.3663328128282535 4.865421168910975
+x' = σ(y - x); y' = x(ρ - z) - y; z' = x y - β z | sigma=10, rho=28, beta=2.6666666666666665, x(0)=1, y(0)=1, z(0)=1 | 10 2000 explicit 1e-8 | finished measured 916 | 10.0 -4.9026880111820725 -3.743878890611889 24.69085024364896
+x'' = 1000(1 - x^2) x' - x; x(0) = 2; x'(0) = 0 | - | 100 500 implicit 1e-8 | finished measured 74 | 100.0 1.9313613205271112 -0.0007074176282287309
+a' = -0.04a + 10b c; b' = 0.04a - 10b c - 3000b^2; c' = 3000b^2; a(0) = 1; b(0) = 0; c(0) = 0 | - | 10 500 implicit 1e-8 | finished measured 123 | 10.0 0.7105162521877564 0.0026407212114087667 0.2868430266008355
+x' = -1/x; x(0) = 1 | - | 0.4 100 explicit 1e-8 | finished measured 8 | 0.4 0.44721361368184975

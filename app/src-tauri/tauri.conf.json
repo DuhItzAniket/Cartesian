@@ -16,7 +16,7 @@
       {
         "label": "main",
         "title": "Cartesian",
-        "width": 1120,
+        "width": 1280,
         "height": 760,
         "minWidth": 360,
         "minHeight": 480,
@@ -24,8 +24,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "devCsp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420",
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420",
       "capabilities": ["main"]
     }
   },
@@ -45,8 +45,8 @@
     "homepage": "https://github.com/DuhItzAniket/Cartesian",
     "license": "MIT",
     "licenseFile": "../../LICENSE",
-    "shortDescription": "Plots of equations in x and y by interval arithmetic",
-    "longDescription": "Trial version. Plots equations in x and y with the engine Ordinate of Project Cartesian: every point of the curve in the view lies in a marked cell, under stated assumptions. Works without a network.",
+    "shortDescription": "Enclosed plots of equations, surfaces and shapes in space",
+    "longDescription": "Trial version. Plots equations in x and y by interval arithmetic: every point of the curve in the view lies in a marked cell, under stated assumptions. Draws surfaces in x, y and z with their measured distance to the formula, sections, and regular shapes in four to ten dimensions. Works without a network.",
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": { "installMode": "currentUser" },

@@ -32,11 +32,11 @@ pub use egraph::{
     Assurance, AxiomaChecker, AxiomaError, CertificateError, CheckedRewrite, CostModel, EGraph,
     RewriteCertificate, RewriteDir, RewriteStep, RuleId, SaturationConfig, SaturationReport,
     StopReason, apply_rule_root, fingerprint, fold_constants, matches_rule_root, replace_at_path, simplify_certified,
-    simplify_numeric, simplify_with_report,
+    simplify_numeric, simplify_unless, simplify_with_report,
 };
 pub use ffi_abi::{CartesianInstr, CartesianOpCode, CartesianTapeView, MAX_TAPE_REGISTERS, SymplecticSummary};
 pub use parser::{ParseError, parse_expr, parse_implicit, parse_latex};
-pub use tape::{BranchChoice, Dual, HybridEval, Interval, LIBM_ULP_BOUND, Tape, TapeError, WgslError, const_enclosure};
+pub use tape::{BranchChoice, Domain, Dual, HybridEval, Interval, LIBM_ULP_BOUND, Tape, TapeError, WgslError, const_enclosure};
 
 #[cfg(test)]
 mod tests {

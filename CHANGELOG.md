@@ -14,14 +14,81 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Added
 
+**Simulate and Data in the application (2 January 2027)**
+- The tabs Simulate and Data ([app/README.md](app/README.md#simulate)). A system of differential equations is typed, runs at once, is compared with a finer run, played and scrubbed; its start can be dragged. Measured pairs are opened, pasted, dropped or typed, and "Find law" shows the laws with their limits, the curve and what it leaves over. Both have details, figures as SVG and PNG, tables as CSV and keys.
+- The points of the data are drawn in the plane as well, below the curves, with a tool and in figures.
+- A project keeps its four pictures with views and axes while another one is open, in its file and after a reload. The file holds axes, view, path and directions of a run ([PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md#4-simulations-and-data-version-3)), and its state if the project is saved. A state from another version or system is refused with that reason, and the run is computed again.
+- Letters in menus are set as in formulas. A menu that is longer than the window ends in the middle of an entry and fades, so that nobody takes its border for the end.
+- The device check compares the eleven stored runs, within 1e-9 and not bit by bit.
+- **Corrected after three reviews** (2 January 2027, before any release):
+  - A run that is faster than its rows was drawn as a slow one and called Measured. The solution is now looked at between the rows; if it leaves the line, the run is a Preview with "rows too far apart", also if it goes there and back between two rows. A quantity whose lowest or highest value stands beside a pole "may be unbounded". Otherwise lowest and highest values are those of the solution.
+  - After Stop a run was still said to be compared, its caption named an end that was not reached, and a quantity without a value was said to be a disagreement. Each has words of its own now. Where a right side has no value, the rate is named and not the unknown.
+  - Every law says that another form can fit, and one whose constants the data leave open says that. "No dependence on x" is "no clear dependence on x", and an explained share of 0 has no sign.
+  - While somebody types in Simulate, path, view and arrows stay, and the words go until a pause, in the plane too. Play keeps its place. On phones every limit of a run is seen, and no handle lies under a tool.
+  - In upright windows the table of Data lay on the example. Beside a pole the upright axis lost its numbers. Points lie over the curve. 1,234 was read as 1.234 without a word. Tab led from a cell to the button that deletes the row. Rows that lack a number survive a reload.
+  - Without a network after the start, Space, runs and laws failed, because their workers were loaded at their first use. They are loaded after the first answer, and what failed is tried again.
+  - Changing the picture is no step of Undo any more. The keyboard keeps its place where a button goes.
+  - Formulas: no fraction in an exponent, no minus in a numerator, an index below its primes. Fields show as many digits as fit. Simplify offers no form that is longer on paper, and a formula without any value is refused.
+  - Captions name hatched tiles, thin lines, the number of rows and bars that are not drawn. Figures of runs have their numbers around the plot.
+- The dialog of the examples shows all four pictures at once. The help shows the keys of the open picture first.
+- **Fixed:** more than four small pictures of runs at the same time closed each other. The dots of a former path that goes around more than once filled its gaps, so it looked like a present one. A long run had no share and no Stop if the run before it ended a moment after the change, or if it followed a slider. Keys for formulas, tools and the button Table were cut off or covered with text at 200 percent on phones. The last digit of a number was cut off in tables with three columns on tablets. A run that agreed with its finer run to the end and was a Preview because of a warning was said to be dashed from there on.
+
+**Systems of differential equations in the application (1 January 2027)**
+- A system is typed as text: equations of order 1 to 4 in the usual notations, start values, definitions, conditions ([SIMULATION.md, section 8](docs/SIMULATION.md#8-in-the-application)). Missing start values are parameters.
+- Every run is compared with a finer one and is "Measured" only if both agree, otherwise "Preview". Runs work in pieces, can be paused, saved and continued, and give the same bits however they are divided. A condition also ends a run where it loses its value, and a saved run is accepted only for its own system.
+- `abscissa::notation` prints `tan`, `cot`, `sec`, `csc`, logarithms with a base and even roots under the names with which they were typed, in text, LaTeX and printed parts; until now `tan(x)/4` came back as `(sin(x)/cos(x))/4`. Expressions, values, certificates and saved files are the same (2 January 2027).
+- `abscissa::notation`: declared names can end in primes. Without such a name every formula is read as before.
+- Eleven stored runs, `app/testdata/runs.txt`, for the comparison of all systems. Project files can hold a saved run, `[run]`.
+
+**Laws from measured pairs in the application (1 January 2027)**
+- Job 9 of the bridge: the engine `implicate-laws` searches 5 to 10,000 pairs, with or without uncertainties, and answers with laws, deviations, signs and a doubtful point. Data that change too little for their size are refused with what to do.
+- `cartesian_laws_signs`, `cartesian_laws_text` and `cartesian_laws_residuals` in the C interface. They choose nothing: fit, ranking and JSON are as before.
+- Tables of pairs are read from files and pasted text, with decimal commas, units, missing values and old encodings. Eleven stored searches, `app/testdata/laws.txt`.
+
+**Simplified and derived equations (1 and 2 January 2027)**
+- In the application: Simplify and Derivative in the menu of an equation and in the commands. Below the equation stand the result with its conditions, Replace and Add, the steps as formulas and the certificate as a file, or the comparison of a derivative.
+- `app/bridge/src/algebra.rs`, jobs 10 and 11: a shorter form of an equation with its steps, the conditions that were lost and the certificate for `axioma-check`; the derivative of y = f(x), x = f(y) and z = f(x, y), compared with dual numbers at up to 64 points ([app/README.md](app/README.md#simplify-and-derivative)).
+- `simplify_unless`: the search of Abscissa can be stopped. `RuleId::identity`, `RewriteCertificate::shortened`, `notation::restate` and `notation::written`. No result of the search changes.
+- 12 certificates of the application are compared on every system and given to Lean in the workflow.
+
+**Surfaces and polytopes in the application (28 December 2026)**
+- `surface_mesh.hpp` and `surface_capi.hpp`: surfaces z = f(x, y), the measured distance between a mesh and its formula, sections with a plane, and a C interface that computes in steps, with a limit on memory, progress and an end at any time.
+- Marching tetrahedra (`mesh_export.hpp`) run layer by layer, can leave out triangles at poles and steps, and count connected parts. **Changed:** the vertices are numbered in the same order whatever the compiler; before, GCC and Clang gave different orders. All published numbers are the same.
+- `regular_polytopes4.hpp`: the 120-cell, and 24-cell and 600-cell with all faces; `polytope_capi.hpp` gives outward polygons, area and volume of solids and the known numbers of faces, and slices for rounded input with a given tolerance.
+- `app/shapes`: the C++ engines are compiled with the application for every system, and with Emscripten 7.0.5 for the web version, still as one module without imports ([ADR-010](docs/ADRS/ADR-010-cpp-engines-in-the-application.md)).
+
+**Picture in space (28 December 2026)**
+- The application shows surfaces z = f(x, y) and F(x, y, z) = 0 and regular polytopes in four to ten dimensions beside the plots of the plane: turned, moved and enlarged by mouse, finger, pen and keyboard, drawn with WebGL2, with a simpler drawing where that is missing. Surfaces are labelled Measured or Preview, never Enclosed ([app/README.md](app/README.md#space)).
+- Sections with any plane. The plotter encloses the curve of a section in the plane (`Section` in `app/bridge`), and its cells are drawn in space.
+- Version 2 of the project format for projects with space; projects without it are still written as version 1, and old files open as before ([PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md#3-space-version-2)).
+- Export of figures in space as SVG and PNG, of surfaces and slices as STL and OBJ, of sections as CSV.
+- Two new colours of palettes, `map-low` and `map-high`. The device check also compares the 32 stored shapes.
+- **Fixed:** the first page asked for the small pictures of its examples again with every formula that was read.
+- **Corrected after two reviews** (28 December 2026, before any release):
+  - The page said that only parts smaller than a cell of a surface can be missing. Parts of any size are missed where F does not change its sign or where two sheets lie closer together than a cell. Interval arithmetic now examines the cells away from the triangles, and the page says whether something can be missing there. "Drawn within" is now "at most … at the test points".
+  - The slices of the cube in four dimensions had too many corners at three of the five marks of the slider, because its angles are rounded. A slice through a cell was refused and took the projection with it.
+  - Heights end at the edge of their domain: the hemisphere z = √(9 − x² − y²) had a fringe in place of its rim.
+  - Lengths are equal on all axes unless the box is extreme, and every other scale is stated in the picture, its description and the caption.
+  - The first formula with z opens the picture in space. The need for memory is told before the work, and the user can agree to it.
+  - Enlarged pictures turn about the point that is studied; views in a row are one step of undo; numbers of the flat section stand outside it; statements are not cut off with large text; STL far from the origin warns; tables of slanted sections explain their coordinates.
+- **Together with the corrections of the Graph view after the second test on devices** (28 December 2026, [log entry 051](docs/RESEARCH_LOG.md)):
+  - Back on Android also closes a section that was switched on, ends playing and leaves the tools of the picture in space. A figure, a shape or a table is saved with its files by one dialog and under one name. Signs, statements and numbers speak of the surface on the screen, whichever way it is drawn. The status line gives way in a fixed order in space as well.
+  - The steps for Undo that survive the end of the application contain the picture in space. Steps kept by an earlier trial are dropped once; its project is not.
+  - Project format 2 has `tiles = selected` like version 1. All files of earlier states are read; examples of them are in `app/testdata/projects`.
+  - After a look into space the plane has its selected equation back, and with it the tiles.
+  - **Fixed:** without WebGL2 the page stated a new result while the picture was still the former one. A surface from a file or a former start of the plane kept the first box when it was drawn in space, and its heights were not looked for. The bar of the tools was too full in windows of 900 to 950, 1200 to 1230 and about 1300 units. In low windows the line below the picture or the examples of the first page could not be reached.
+
 **Abscissa and Ordinate (Rust)**
 - Equality saturation with e-matching, congruence closure, cost extraction and proof extraction (`egraph.rs`). It replaces a breadth-first search over whole expressions.
 - Exact certificate format for all finite double constants; certificate fuzzing and a comparison of both searches (`cartesian-cli fuzz-certificates`, `compare-search`).
 - Complex interval rectangles and `classify_region`, which counts zeros and poles in a rectangle and recognizes branch cuts.
 - `certified_plot_2d_affine`, which combines interval and affine enclosures; the test set `bench_implicit1k` with exactly verified zeros.
+- The plotters label tiles on which the function is defined nowhere (`CellClass::ProvedUndefined`), so that `y = ln x` and `y = sqrt(x)` no longer leave half of the view undecided, and mark undecided tiles in which a pole or the border of the domain may lie (`QuadCell::defined`). `abscissa::Domain` is the result of the domain test. The counts of `bench_implicit1k` are unchanged.
+- `ordinate::visit_plot_2d`: the same subdivision, one tile after the other, which can be given up while it runs.
 - `solve_constrained`: curve fitting with bounds, locked parameters and priors; `bind_parameters` writes fitted values back into the expression.
 - LaTeX output and input for expressions, both with round-trip tests.
 - `abscissa::notation`: a reader for formulas as people write them, in text and LaTeX (28 December 2026). It accepts products without a sign, functions without brackets, `sin^2 x`, `|x|`, Unicode signs, equations and inequalities, and further functions, which it rewrites into existing operations. It returns the expression with the kind of statement, the parameters, warnings for ambiguous input and a rendering of how the formula was read. Errors name the character and a remedy. After a review the same day, input that was misread without a warning is now read differently, refused or given a warning, among it `sin 2*x`, `e^-kt`, `P(x) = x^2`, `ln|x|^2`, `2\frac{1}{2}`, nested bars and copied text. Rules, domains and the differences to `parse_expr`: [METHODS, section 1.1](docs/METHODS.md#11-reading-formulas-as-people-write-them). `parse_expr`, `parse_implicit` and `parse_latex` are unchanged.
+- `abscissa::notation::typeset`: a reading as a tree of printed parts, for formulas set in two dimensions. `Reading::swapped` tells that a function was written as `F = y`.
 - `cartesian-cli eval --formula TEXT` and `--latex TEXT`, which use this reader and report how the formula was read. The output for `--expr` is unchanged.
 - `cartesian-cli eval`: value, derivative and enclosure of an expression as JSON. `--help`, `-h` and `help` print the usage of the program and of every subcommand.
 - An interpreter for the emitted WGSL with the error bounds of the language specification, and validation with naga (`scripts/validate_wgsl.sh`).
@@ -83,8 +150,20 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 **Application (trial `0.8.0-trial.1`)**
 - `app/`: a window with an equation field and one plot by `certified_plot_2d`, as a web version (WebAssembly) and as an application with Tauri 2. Limits on length, nesting and depth are checked before an engine is called. Third-party code stays in a workspace of its own; the engines keep zero external crates ([ADR-009](docs/ADRS/ADR-009-application-shell-and-third-party-code.md)).
 - `app/testdata/plots.txt`: 32 plots with fingerprints that every platform must reproduce. Native code and WebAssembly agree byte for byte on Linux, x86-64.
-- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. It has not run yet.
+- `.github/workflows/app.yml`: builds for the web, Windows, Linux, macOS, Android and iOS, unsigned or with a debug key. All seven jobs passed for the first trial build.
 - `docs/APPLICATION_PLAN.md`: plan for the application.
+- Graph view in place of the first plain page (28 December 2026): equations in free notation with "Read as", warnings, the place of errors and proposals; sliders; up to six equations; tiles of one equation with signs and bounds; tracing; arrangements for computer, tablet and phone; undo for everything; light, dark, high contrast, colour-blind safe and greyscale palettes and own colours; a first page that compares the plot of a circle with a sign test. Description: [app/README.md](app/README.md).
+- Projects and palettes as text files, version 1 of both formats ([docs/PROJECT_FORMAT.md](docs/PROJECT_FORMAT.md)); figures as SVG and PNG in millimetres, undecided cells as CSV, equations as LaTeX.
+- The application calls `abscissa::notation`, `visit_plot_2d` and, for the bounds of a tile, the evaluators of the tape. The largest depth is 12 instead of 10; by itself the application goes as deep as the screen has pixels, after a quick coarse picture if the plot is slow. Up to three plots run at the same time, and all of them can be stopped.
+- After two reviews (28 December 2026, [log entry 046](docs/RESEARCH_LOG.md)): no statement about the view while it moves; a trace that always belongs to the shown result; hatched tiles where a formula has no value and thin lines at poles; a refused file is never overwritten; files are replaced as a whole; dialogs belong to the window; numbers of the axes never lie under a curve; the first tap selects the text of the first field; notes about the meaning of a formula stay; a table of cells of at most a million lines.
+- After the second test on a laptop and a phone (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)):
+  - Android: Back closes what was opened last and never ends the application; clock, symbols and bars fit a light or dark page whatever the system prefers; the page gets the part of the window that bars, cutout and keyboard leave free. The emulator of the workflow checks this (`app/scripts/android-check.mjs`).
+  - The steps for Undo survive the end of the application. Another project over unsaved work gives a message with Undo, which also restores the file of the project.
+  - Tiles belong to the selected equation or to a shown one (`tiles = selected` in project files; old files keep their number), and phones show to which.
+  - A figure and its files are saved with one dialog and one name on computers. The commands of the application are now `save_files`, `save_project`, `accept_file` and `forget_files`; `save_file` and `new_file` are gone.
+  - Numbers of the axes stand at their ticks or are left out, on the screen and in figures; the status line leaves out its least important parts; the export window has one scrollbar; no tooltip covers an open menu.
+  - Moving a slider: pictures that take long are made in parts, so that they do not hold up the screen.
+- After a review of these corrections (28 December 2026, [log entry 047](docs/RESEARCH_LOG.md)): every axis keeps a scale, if necessary inside the plot, or the page names the view; nothing is said about a picture before it is on the screen; projects named like a command no longer make the menu unusable; the key Return no longer replaces files; Undo is kept also while the examples lie over a project; the page has room for a larger standard font of the browser; under Linux without a portal for settings "As the system" is dark again if the system is.
 
 **Checks and publication**
 - `benchmarks/claims.json` with one entry per published quantity, `scripts/check_claims.py`, `scripts/provenance.py`, `scripts/check_export.py`, `scripts/physics45m_baselines.py`.
@@ -100,7 +179,14 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Changed
 
-- Logo of the application: the letter C from two circles in the golden ratio with a point beside it, on the tiles of the plotter (`app/icon/`). `npm run icons` makes the files for all systems.
+- The application says what may be said about a result in one line below the picture: a sign, a word and its limits, the same for every arrangement. It replaces the status line, the strips and three boxes over the plot; the whole sentences are one press away and in the details. Measured and Preview have signs of their own. All sentences of evidence come from `app/src/claims.ts`, and a finished entry is read out once.
+- The application has a new arrangement with far fewer words: tabs for the pictures in the bar, on phones at the lower border; the tools in a column beside the picture; the details closed until somebody opens them, then beside the picture; the number of an entry hides and shows it; sections and shapes have their controls in one block of the list. Words that explained a control are gone from the page; their names stay for screen readers. Every tool and command is still there, and the menu More holds what has no button in an arrangement. The keys V and H went with their tools; dragging moves the plane without one. Ctrl I opens the details.
+- The application starts with an empty plane, an open line and four examples as small pictures in place of a first page; Enter in the empty line takes the formula that it proposes. All examples are a dialog over any project. The comparison of the plotter with a test of the sign stands in the help and is computed when it is opened.
+- The help is one page: what Enclosed, Measured and Preview mean and do not say, the signs in the picture, the less usual notations as the reader typesets them, the keys where there is a keyboard, version and licences. Settings have two pages and show names and values. The export dialogs have the form of the settings; the caption is folded, a table shows its first lines, and what a file does not hold stays said ("Font not embedded"). Explanations of controls are gone; no limit of a result is.
+- After two reviews of the new arrangement: while somebody types, the picture stays until a pause, and the squares for "No result yet" only mean that something is being computed. Curves are smooth on screens with one pixel per unit. The numbers of the axes are fewer and never move from their ticks. "a sin(3x)" keeps the space that tells it from the arcsine, and a formula or a number that does not fit always shows that something is missing. Letters of controls and axes are those of the formulas.
+- **Fixed after these reviews:** after Enter the details were headed with the number of the new empty line above the result of the equation before it. A message about a fault hid the evidence, Stop and the values of a tool until somebody closed it. In space the words blinked while a slider moved. The flat picture of a low section showed squares for "No result yet" beyond its box. A window that was only looked at could write its older project over the copy of another one.
+- **Removed:** the choice of a light logo in the settings of the application, with its command for the window. The logo is the letter on ink black everywhere; the other stored settings stay.
+- Logo of the application: the letter C from two circles in the golden ratio on ink black, with the lines of the tiles around it (`app/icon/`). `npm run logo` draws all files again from one source.
 - Architecture picture redrawn: every engine is shown by an example of its own subject, for light and dark pages (`docs/assets/source/architecture.py`). The badges of the README are drawn in the repository in the same colours (`docs/assets/source/badges.py`).
 - README rewritten: architecture diagram, badges for the languages and the state of the project, shorter tables of results and limits, and the next steps of the roadmap. No result changed.
 - Intervals round outward in every operation. A tile is labelled free of zeros under the stated assumptions of IEEE 754 rounding and library functions within 2 units in the last place.
@@ -127,6 +213,11 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- **Runs in the application** could be called Measured beside a second run with the same steps: with a longest step of at most a 5,000th of the range, or if a condition ended the run early. The second run now has shorter steps in every case. Ends that lie rows apart, quantities and states that do not move in the first run are compared as well (2 January 2027).
+- **Derivatives in the application** with very small values were called Measured although nothing could have been noticed: a point at which both methods gave 0 counted, and a difference was compared with 1. Now it is compared with the value, and such points do not count (2 January 2027).
+- `y = x^2 {x > 0}` was answered with "A bracket is not closed." Now the message says that a condition inside brackets cannot be read, and proposes the formula without it (2 January 2027).
+- **Surfaces in the application** whose height exists on a line or in a point only, such as z = sqrt(-x²), were called Measured although nearly all of their triangles stand where the formula has no value, and once without any largest distance. They are a Preview now (2 January 2027).
+- The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.
 - **Wrong derivatives.** The symbolic derivative of `min` and `max` was 0. Symbolic integration accepted `x^2/2` as antiderivative of `(x^2)^0.5`, which is wrong for negative x. Dual numbers gave NaN for `x^0` and `sqrt(0)` at constant arguments.

@@ -1,7 +1,9 @@
 //! Formulas as text and LaTeX that [`super::read`] reads back.
 //!
-//! Hyperbolic functions and odd roots are recognised by the shape of their tree and written by name.
+//! Hyperbolic functions and odd roots are recognised by the shape of their tree and written by name, the others by
+//! the marks of [`super::names`].
 
+use super::names::{self, Name};
 use super::{Relation, Sides, Statement, lex, odd_root};
 use crate::ast::{BinOp, Expr, UnaryOp, latex_scientific};
 use std::f64::consts::{E, PI};
@@ -40,7 +42,7 @@ pub(super) fn statement(sides: &Sides, statement: &Statement, latex: bool) -> St
     }
 }
 
-fn text_of(e: &Expr) -> String {
+pub(super) fn text_of(e: &Expr) -> String {
     render(e, false).0
 }
 
@@ -95,6 +97,10 @@ fn name(s: &str, latex: bool) -> String {
     if !latex {
         return s.to_string();
     }
+    let (s, primes) = s.split_at(s.trim_end_matches('\'').len());
+    if !primes.is_empty() {
+        return name(s, latex) + primes;
+    }
     let letter = |s: &str| {
         if s.len() == 1 && s != "_" {
             Some(s.to_string())
@@ -134,7 +140,7 @@ fn logistic(e: &Expr) -> Option<(BinOp, &Expr)> {
 }
 
 /// Hyperbolic function and argument, for the trees that [`super::expand`] makes.
-fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
+pub(super) fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
     let Expr::Binary(op, l, r) = e else { return None };
     match op {
         BinOp::Div if **r == Expr::int(2) => {
@@ -150,7 +156,7 @@ fn hyperbolic(e: &Expr) -> Option<(&'static str, &Expr)> {
 }
 
 /// `(n, u)` for the tree of the n-th root of `u` with odd `n`.
-fn odd_root_of(e: &Expr) -> Option<(&Expr, &Expr)> {
+pub(super) fn odd_root_of(e: &Expr) -> Option<(&Expr, &Expr)> {
     fn part(e: &Expr) -> Option<(&Expr, &Expr)> {
         let Expr::Binary(BinOp::Pow, base, exponent) = e else { return None };
         let Expr::Binary(BinOp::Max, u, zero) = &**base else { return None };
@@ -204,6 +210,17 @@ fn join(op: BinOp, left: (String, Level), l: &Expr, r: &Expr, latex: bool) -> (S
 fn render(e: &Expr, latex: bool) -> (String, Level) {
     use Level::{Atom, Neg, Power};
     let whole = |e: &Expr| render(e, latex).0;
+    if let Some((name, u)) = names::named(e) {
+        let u = whole(u);
+        let text = match name {
+            Name::Plain(name) => call(name, &u, latex),
+            Name::Log(base) if latex => format!("\\log_{{{}}}\\left({u}\\right)", whole(base)),
+            Name::Log(base) => format!("log_{}({u})", names::base_text(base)),
+            Name::Root(n) if latex => format!("\\sqrt[{}]{{{u}}}", whole(n)),
+            Name::Root(n) => format!("root_{}({u})", whole(n)),
+        };
+        return (text, Atom);
+    }
     if let Some((function, u)) = hyperbolic(e) {
         return (call(function, &whole(u), latex), Atom);
     }
@@ -251,7 +268,10 @@ fn power(base: &Expr, exponent: &Expr, latex: bool) -> (String, Level) {
     if exponent.as_exact_int().is_some_and(|n| n >= 2) {
         let function = hyperbolic(base).or_else(|| match base {
             Expr::Unary(op @ (UnaryOp::Sin | UnaryOp::Cos | UnaryOp::Ln), u) => Some((op.name(), &**u)),
-            _ => None,
+            _ => match names::named(base)? {
+                (Name::Plain(name), u) => Some((name, u)),
+                _ => None,
+            },
         });
         if let Some((function, u)) = function {
             let head = if matches!(function, "sech" | "csch") { format!("operatorname{{{function}}}") } else { function.to_string() };

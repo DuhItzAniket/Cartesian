@@ -1,6 +1,6 @@
 # Simulations defined by the user
 
-Plan and interface for the part of the application in which users write their own equations and run them. The methods and their tests are in [METHODS.md](METHODS.md), sections 8.4, 9.7 and 11.4, the limits in [LIMITATIONS.md](LIMITATIONS.md#physics-applicate). State: 28 December 2026. The engines exist; the application does not use them yet.
+Plan and interface for the part of the application in which users write their own equations and run them. The methods and their tests are in [METHODS.md](METHODS.md), sections 8.4, 9.7 and 11.4, the limits in [LIMITATIONS.md](LIMITATIONS.md#physics-applicate). State: 2 January 2027. The engines exist. The application reads systems of ordinary differential equations and runs them ([section 8](#8-in-the-application)), and its tab Simulate shows them ([app/README.md](../app/README.md#simulate)). Fields, mechanics from a Hamiltonian and own spacetimes are not connected.
 
 ## 1. What can be defined
 
@@ -115,6 +115,51 @@ start  0, 0, 3, 5      parameters  g = 10, k = 0.1
 event  y falls through 0: stop
 ```
 
+In the application the same example is typed as in section 8, and the landing is the condition `y >= 0`.
+
 If the ball is to bounce, the application sets a new state after each stop. Bounces that become shorter without end must be stopped by the application: once the height is no longer above 0, no further crossing is found and the ball falls through the ground.
 
 Without drag it lands at t = 1 and x = 3, which the test requires to ten digits.
+
+## 8. In the application
+
+The code is `app/bridge/src/system.rs` (text), `run.rs` (runs) and `packed_run.rs` (requests), on the page `app/src/simulate`. Tests: `app/bridge/tests/system.rs` and `run.rs`, `app/tests/simulate.test.ts`.
+
+**A system is text,** one statement per line, or several with `;` between them, or with a comma after which another relation follows:
+
+| Line | Meaning |
+|---|---|
+| `x'' = -k x' - x`, `dx/dt = v`, `d^2x/dt^2 = -x`, `\dot{x} = v` | equation of an unknown, up to order 4. The highest derivative can be used in other lines |
+| `x(0) = 1`, `x'(0) = a/2` | start value, in parameters only. All belong to the same time, where the run begins |
+| `E = x'^2/2 + x^2/2` | definition, in any order. One that changes along the run is a quantity and becomes a column of the result |
+| `y >= 0` | condition: the run lasts while it holds |
+| `# ...` | skipped |
+
+- A start value that no line gives is a parameter with its name, `x(0)` or `x'(0)`, with the first values 1 and 0. All other letters are parameters.
+- The independent variable is t. It is x if a derivative says so, `dy/dx`, or if x is no unknown and occurs while t does not, as in `y' = x - y`.
+- `x(t)` is x. `x(t-1)` and `x(0)` on a right side are refused and not read as products.
+- At most 64 lines of 1,000 characters, 64 unknowns of first order, 16 quantities, 4 conditions, 200 parameters.
+- A condition that does not hold at the start is an error. One that is exactly fulfilled there and does not improve, such as `y >= 0` for a ball on the ground that does not rise, ends the run at once. Where its first change is 0 as well, a ten-thousandth of the run is computed to see whether it rises, as a rocket at rest does.
+- A condition that falls through 0 ends the run at this place. The engine takes neither a pole nor the border of the domain for such a crossing, for example `sqrt(x) >= 0` where x becomes negative. The application therefore looks at the conditions in every row as well: the run ends at the last row in which they hold. This place is as rough as the distance of the rows, and the run stays a Preview.
+
+**A run** has 2 to 20,000 rows at equal distances, and fewer if a condition ends it so early that their times would not be different numbers. With a condition the end is looked for first, so that the rows are spread over the part that is run. Then a second run follows with a hundredth of the tolerances, and both are compared row by row, and at their ends. Its steps are at most a 5,000th of the part that was run. Where a longest step is given, they are also shorter than it by a factor of 2.5, or 3.2 for the implicit method; with the same limit both runs would take the same steps and agree whatever their error.
+
+| Said about a run | Meaning |
+|---|---|
+| Measured | Both runs ended in the same way, at the same time up to 1 % of the length, without a warning; the solution follows the line between the rows; every quantity has a value in every row and between them; the second run has at least 1.5 times as many steps; and no state differs by more than 1 % of its range, and no quantity by more than 1 % of its range or of what a change of the states by their range does to it |
+| Preview | everything else, also while the comparison goes on |
+| difference | largest distance from the finer run in the rows, per column. It is no bound of the error: both can miss something shorter than a step, or lose the same digits by rounding, as where a solution passes close to an unstable rest |
+| rows too far apart | The page joins the rows by straight lines, and the solution leaves such a line by more than 1 % of a range or of the length. A state or quantity that goes back between two rows by some length leaves it by half of that at least, also if it stays between both values. Both runs look at it at the end of every step and in the middle between two rows. An oscillation of 101 Hz at 100 rows per second has the right rows and would be drawn with one period per second |
+| may be unbounded | The lowest or highest value of a quantity stands in one row, and a thousandth of the distance of the rows beside it the quantity has fallen back on both sides, or grows on, by more than 1 % of its range. 1/(x - 11) is −5.6 × 10¹⁴ in the row at 11 |
+| min, max | of the solution as far as it was looked at, not only of the rows |
+| no value | the first time at which a quantity has none, also between two rows |
+| agrees until | last time up to which no state and no quantity differs by more than that |
+| change | largest distance of a column from its first value: for an energy its drift |
+
+A comparison that would take more than 2 × 10⁹ evaluations of a formula is left out, and the run stays a Preview, unless it is asked for. The estimate assumes that steps shrink by 100^(1/5), or 100^(1/4) for the implicit method.
+
+**Ends.** "Grows without bound" is said only if the largest state grows by its own size in less than a millionth of the time so far, as y' = y² does before t = 1. For x' = x at t = 707 the solution is finite and only the numbers of the computer end, which is said. Everywhere else the application only says that it found no solution beyond a time.
+
+**Pieces.** The page asks for a piece of about 40 ms and gets the rows that are new. Pausing means not asking. Size and number of the pieces change no bit (tested). At most four runs are open. A change of a value starts a new run from the beginning.
+
+**Saving.** A saved run holds the request, the rows and the state of the engine, up to 3,000,000 bytes, and continues with the same bits on the same version and system; others refuse it. The comparison is not saved but done anew, so that the word "Measured" never comes from a file. A saved run is accepted only together with the system, the values and the settings to which it belongs.

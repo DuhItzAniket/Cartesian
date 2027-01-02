@@ -111,7 +111,7 @@ def random_steps(rng, wanted, per_kind):
                 actions = engine.legal_actions(goal, rules)
                 if not actions or depth > 6:
                     break
-                kinds = {a.kind for a in actions}
+                kinds = sorted({a.kind for a in actions})  # the order of a set differs from run to run
                 kind = min(kinds, key=lambda k: (count[k] >= per_kind, rng.random()))
                 action = rng.choice([a for a in actions if a.kind == kind])
                 outcome = engine.apply(goal, action, rules)

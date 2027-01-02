@@ -1,0 +1,49 @@
+# Surfaces, sections and polytopes that every platform must reproduce, in WebAssembly and as native code.
+#
+# surface  | equation | box: x, y, z, each low and high | cells along x, y, z | expected
+# cut      | the same | normal and offset | expected
+# polytope | kind, dimension, circumradius | turns: axis axis angle, ... | eye | slices | expected; a minus sign for none
+#
+# Expected, surface: vertices, triangles, parts, Euler characteristic, border edges, triangles left out at
+# jumps, area, volume, largest distance at the test points, fingerprint of vertices, normals and triangles.
+# Cut: segments, length, area. Polytope: vertices, edges and 2-faces of the slice, its area and volume, and
+# the fingerprint of the projected vertices of body and slice.
+#
+# Computed on x86-64 Linux. Print the set with the values of the present platform:
+#   cargo run --release -p cartesian-bridge --bin check-plots -- --print
+#
+# Part 1: only operations whose results IEEE 754 fixes. Everything must be equal.
+surface | x^2 + y^2 + z^2 = 1 | -1.27 1.27 -1.27 1.27 -1.27 1.27 | 24 24 24 | 5138 10272 1 2 0 0 12.553017126410658 4.176484322380028 0.0038853850382876446 96814af1cd8c9511
+surface | x^2 + y^2 + z^2 = 1 | -2 2 -2 2 -2 2 | 32 32 32 | 3518 7032 1 2 0 0 12.546989409809848 4.173478262836675 0.004973910735127355 5bde8baff3a09d86
+surface | (sqrt(x^2 + y^2) - 1)^2 + z^2 = 0.16 | -1.53 1.53 -1.53 1.53 -0.5 0.7 | 30 31 17 | 8462 16924 1 0 0 0 15.782938699715956 3.1479628704867406 0.0065574894972406875 b826d960f03a962e
+surface | x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0 | -2.5 2.5 -2.5 2.5 -2.5 2.5 | 72 72 72 | 93820 187656 1 -8 0 0 100.94056415848291 29.9107895719392 0.004335216699591779 d1d18828d1a29885
+surface | z = 0.5x + 0.25y | -1 1 -1 1 -2 2 | 17 17 17 | 324 578 1 1 68 0 4.582575694955819 NaN 2.220446049250313e-16 cf793b6d35936cd0
+surface | z = x^2 - y^2 | -1 1 -1 1 -1.2 1.1 | 60 50 2 | 3111 6000 1 1 220 0 7.445529469397404 NaN 0.000400000000000178 68ef9b815373fb5b
+surface | z = x^2 + y^2 | -1.2 1.2 -1.2 1.2 -0.5 1 | 41 41 2 | 1146 2056 1 1 234 0 5.325288227220516 NaN 0.0017132659131471328 e2f39106d5a53fbb
+surface | z = 1/x | -2 2 -2 2 -2 2 | 21 8 2 | 178 272 2 2 80 16 18.09421816163499 NaN 0.03571428595821313 e6b10d7e57b3effb
+surface | x z = 1 | -2 2 -2 2 -2 2 | 21 8 20 | 1054 1920 2 2 184 0 18.111298810668863 NaN 0.001458979586608578 af3479c5a34f506f
+surface | x/|x| = z^2 | -1 1 -1 1 -1.3 1.3 | 9 6 11 | 234 384 2 2 80 408 3.555555555555566 NaN 1.264210958142264e-12 04a71f3133517708
+surface | z = sqrt(1 - x^2 - y^2) | -1.1 1.1 -1.1 1.1 -0.1 1.1 | 40 40 2 | 1291 2330 1 1 250 0 6.2903920536736795 NaN 0.0910087208125205 b0324fa9ef1eb214
+surface | max(|x|, |y|, |z|) = 1 | -2 2 -2 2 -2 2 | 32 32 32 | 5222 10440 1 2 0 0 23.081994442313235 7.909875002696129 0.06250624999999993 bc9a2ecd68f46bce
+surface | (x - 1000000)^2 + (y - 1000000)^2 + z^2 = 1 | 999998.7 1000001.3 999998.7 1000001.3 -1.3 1.3 | 20 20 20 | 3314 6624 1 2 0 0 12.545512491804352 4.172071680169611 0.005281199329619379 e2a0b87d99d1ce7d
+surface | x^2 + y^2 + z^2 = -1 | -1 1 -1 1 -1 1 | 10 10 10 | 0 0 0 0 0 0 0.0 NaN NaN cbf29ce484222325
+cut | x^4 + y^4 + z^4 - 5(x^2 + y^2 + z^2) + 11.8 = 0 | -2.5 2.5 -2.5 2.5 -2.5 2.5 | 72 72 72 | 0 0 1 1.5 | 1716 25.37862300348544 13.031015993559334 0000000000000000
+cut | x^2 + y^2 + z^2 = 1 | -1.27 1.27 -1.27 1.27 -1.27 1.27 | 24 24 24 | 1 -2 0.5 0.3 | 252 6.225282308988307 3.082434243747833 0000000000000000
+polytope | 1 4 2 | - | 5 | 0.4 | 8 12 6 24.0 7.999999999999999 a93c53d19784a3c5
+polytope | 0 5 1 | - | 4 | 0.1 0.1 | 4 6 4 2.761016229178663 0.2371899316090036 e71393d1d6f6915b
+polytope | 2 6 1.5 | - | 0 | - | 0 0 0 NaN NaN 1e6bee9eae7dcc15
+polytope | 24 4 1 | - | 3 | 0.25 | 24 36 14 7.554925267017209 1.7219125753251874 0df779ce16a60e7d
+polytope | 600 4 1 | - | 3 | 0.2 | 132 330 200 10.651597780701733 3.225634921400385 aaaa111a143dfd75
+polytope | 120 4 1 | - | 3 | 0.2 | 120 180 62 11.416463208234166 3.5103213731525287 ba55bced80bce119
+# Part 2: with sin, cos, exp, ln and general powers, whose last digits differ between the libraries of the
+# platforms. Numbers of parts must be equal; lengths, areas and volumes may differ by 1e-11 of their size.
+surface | z = (x^2 + 3y^2) e^(1 - x^2 - y^2) | -2.5 2.5 -2.5 2.5 -0.05 3.05 | 120 120 2 | 14641 28800 1 1 480 0 42.60415998369832 NaN 0.004706962038317742 5e2667081af2462f
+surface | z - (x^2 + 3y^2) e^(1 - x^2 - y^2) = 0 | -2.5 2.5 -2.5 2.5 -0.05 3.05 | 60 60 37 | 27553 54620 1 1 484 0 42.60891459927278 NaN 0.011190254990823762 5667f6f69f08ee0f
+surface | sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0.1 | -3.3 3.1 -3.2 3.3 -3.1 3.2 | 40 41 42 | 24089 46904 3 -1 1276 0 127.80964565874949 NaN 0.006097082683167672 2eadc2c3a1a796ac
+surface | z = tan(x) | -4.5 4.5 -1 1 -3 3 | 101 4 2 | 474 720 3 3 222 16 40.098528642440435 NaN 0.033958752763009414 77d1c2baafb004fc
+surface | z = ln(x^2 + y^2) | -2.1 2 -2.2 2 -3 1.5 | 50 51 2 | 2350 4356 1 0 344 0 27.855060225033704 NaN 0.06272329264830345 015ddd75ffabb483
+surface | |x|^2.5 + |y|^2.5 + |z|^2.5 = 1 | -1.31 1.3 -1.32 1.3 -1.33 1.3 | 30 30 30 | 8418 16832 1 2 0 0 14.36350234177461 5.063294709027466 0.003131183027546089 4cfefc6044ca3369
+cut | sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0.1 | -3.3 3.1 -3.2 3.3 -3.1 3.2 | 40 41 42 | 0.3 0.4 1 0.37 | 688 20.039283898907048 NaN 0000000000000000
+polytope | 1 4 2 | 0 3 0.7853981633974483, 1 3 0.6154797086703873, 2 3 0.5235987755982988 | 5 | 0.4 | 12 18 8 25.49578788741387 8.618666666666668 1020e0aa9cc432f1
+polytope | 120 4 1 | 0 3 0.31, 1 2 0.77 | 3 | 0.13 | 102 153 53 11.647991979173732 3.599738288553742 af6a40d5b143146a
+polytope | 1 7 1 | 0 6 0.3, 1 5 0.4, 2 4 0.5, 3 6 0.6 | 4 | 0.05 0.04 0.03 0.02 | 8 12 6 4.0758669092447 0.5593841869677993 9900b408dbb58192

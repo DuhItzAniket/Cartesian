@@ -101,6 +101,39 @@ int cartesian_laws_fitted(const cartesian_laws_result* result);
 int cartesian_laws_unused_proposals(const cartesian_laws_result* result);
 /* The whole result as one line of JSON. */
 const char* cartesian_laws_json(const cartesian_laws_result* result);
+
+/* The same facts as in the notice, as bits. Each bit is a condition of its own; the notice names only the gravest of some. */
+enum {
+    CARTESIAN_LAWS_NONE = 1,              /* no law could be fitted */
+    CARTESIAN_LAWS_EXCESS = 2,            /* the deviations are larger than the given uncertainties allow */
+    CARTESIAN_LAWS_BEYOND_ROUNDING = 4,   /* points of the corpora: the deviations are larger than the rounding */
+    CARTESIAN_LAWS_UNEXPLAINED = 8,       /* other kinds than measured pairs: less than 90 % explained */
+    CARTESIAN_LAWS_PATTERN = 16,          /* neighbouring deviations are correlated */
+    CARTESIAN_LAWS_CONSTANT = 32,         /* measured pairs: the first law is a constant */
+    CARTESIAN_LAWS_LITTLE_EXPLAINED = 64, /* measured pairs: less than 90 % explained, and no constant */
+    CARTESIAN_LAWS_FEW_POINTS = 128,
+    CARTESIAN_LAWS_NOT_SEPARATED = 256,   /* cartesian_laws_close is more than 1 */
+    CARTESIAN_LAWS_MORE_CLOSE = 512,      /* and it can be larger still */
+    CARTESIAN_LAWS_SUSPECT = 1024,        /* cartesian_laws_suspect names a point */
+    CARTESIAN_LAWS_SUSPECT_SAME = 2048    /* without that point the first law has the same structure */
+};
+/* `cartesian_laws_described` is 1 exactly if none of the bits 1, 2, 4, 8 and 16 is set. */
+unsigned cartesian_laws_signs(const cartesian_laws_result* result);
+
+/* Measured pairs: a law as text. Index -1 is the first law without the suspected point, which has no LETTERS. "" if there is none. */
+enum {
+    CARTESIAN_LAWS_SHOWN = 0,   /* 6 digits, as `formula`, or as many as the curve needs to stay where it is: (x - 1700000195) and not
+                                   (x - 1.7e+09), 10000123.4 + 2*sin(x) and not 1.00001e+07 + 2*sin(x) */
+    CARTESIAN_LAWS_PRECISE = 1, /* constants and offset read back to the same double-precision numbers */
+    CARTESIAN_LAWS_LETTERS = 2  /* the same with {0}, {1} and so on in the place of constants[0], constants[1] and so on */
+};
+const char* cartesian_laws_text(const cartesian_laws_result* result, int index, int text);
+
+/* Measured pairs: y - f(x) for the law with this index at n points, divided by sigma unless it is NULL. Returns 1, or 0 if there is no such
+ * law or no memory. Give it the points of the search: if a divisor other than x changes its sign between the points, all values are NaN. */
+int cartesian_laws_residuals(const cartesian_laws_result* result, int index, int n, const double* x, const double* y, const double* sigma,
+                             double* residuals);
+
 void cartesian_laws_result_free(cartesian_laws_result* result);
 
 #ifdef __cplusplus

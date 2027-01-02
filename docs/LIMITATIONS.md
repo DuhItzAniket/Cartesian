@@ -23,6 +23,9 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - Fewer occurrences of a variable usually narrow an enclosure, but not always.
 - A certificate that only the Rust code has replayed is marked `LocalCheckOnly`. Only a verdict of `axioma-check` counts as verified by Lean. The data generator and the plotting benchmarks use certificates without calling Lean.
 - `differentiate` returns an undefined value wherever the arguments of `min` or `max` are equal or the argument of `abs` is zero, also where the function is differentiable there.
+- In certificates of the application π and Euler's number are the variables `_pi` and `_e`, so they hold for the true constants. Decimal numbers are the nearest doubles there: a certificate about `0.1x` speaks of 3602879701896397/2^55. The application has no check by Lean; the automatic tests give 12 of its certificates to `axioma-check`, which says nothing about the certificate of a user.
+- The derivative in the application has no certificate either. Its products are put into the usual form by code that is tested and not proved (`app/bridge/src/algebra/products.rs`), and the result is compared with dual numbers at up to 64 points. The difference is a share of the larger value. Points at which rounding could hide a wrong formula, or at which both values are 0 because they are too small for the computer, do not count; with fewer than 8 others the result is a Preview. `x/x` is cancelled there: at x = 0 the formula continues the derivative.
+- The conditions of a simplified or derived equation in the application name the base of a power with a letter in its exponent as positive: `0 x^a` becomes 0 with x > 0. That is enough, but not necessary where the exponent is a whole number.
 - `integrate_verified` checks an antiderivative numerically at fixed points. This is not a proof.
 - Differentiation simplifies the result at every level, so products of several hundred factors take seconds.
 - The reader for formulas (`abscissa::notation`) decides ambiguous input by fixed rules and warns. It does not guess from the context, so `f(x)` in an expression is f times x, and `i` is a parameter, not the imaginary unit. Not every ambiguous input gives a warning: `√3/2`, `e^x/2` and `x²/2` are read by the rules of precedence without one. The rules were checked by reading inputs, not with users.
@@ -61,8 +64,10 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - Diffusion that vanishes with the solution is right only if it is entered as a flux. Written out, the front stands still on every grid; there is a warning.
   - Outflow ends suit transport that leaves. For waves of coupled fields, of which one part enters, there is no absorbing boundary. Reflection at the other kinds of ends is recognised for single equations only.
   - At large tolerances the explicit method can step across a singularity.
-  - Everything runs on one thread. Results are equal bit for bit only for the same build; other systems and WebAssembly differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
+  - Everything runs on one thread. Results of the solvers are equal bit for bit only for the same build; other systems and WebAssembly can differ in the last digits. WebAssembly was tested under Node.js, not in a browser.
   - The Studio does not use these solvers.
+
+- **Surfaces** ([METHODS, section 10](METHODS.md#10-surface-meshes)) are made from samples on a grid. Parts smaller than a cell can be missing. For F(x, y, z) = 0, parts of any size can be missing as well: where F does not change its sign, as on a sphere given by a square, and where two sheets lie closer together than a cell. The application therefore examines the cells away from the triangles with interval arithmetic and says in how many of them something may be missing; cells beside triangles are not examined, and neither is z = f(x, y), where whatever is narrower than a cell can be missing. Surfaces are never "Enclosed". The measured distance holds at the test points on the triangles that exist and can be larger between them. The edge of the domain is looked for in z = f(x, y) only; other surfaces end up to a cell early there. Jumps are recognised by numerical criteria, so a small step can be drawn as a wall and an extremely steep continuous surface can be left out.
 
 ## Relativity: Spissitude
 
@@ -129,6 +134,8 @@ This document lists what Project Cartesian does not show, the assumptions behind
   - The new test can hardly show a gain by the network of more than about 1.3 percentage points on known structures, because the method alone misses so few of them by the validation counts.
   - Trajectories need position and momentum with mass 1, and fields a complete grid of at least 33 by 33 values.
   - Constants that the data do not determine can differ between the C++ engine and Python, although the laws and their J agree.
+  - Without uncertainties the method takes deviations below 2·10⁻⁶ of the largest |y| for rounding, so it cannot see a small change of a large y: a frequency of 10 MHz that swings by 2 Hz is called a constant and explained to 100 %. The application refuses such data and asks to subtract a constant, and it computes the explained share from the deviations. With uncertainties the laws are compared rightly, but a law at that level comes without the signs for a pattern and, if it has few constants, for few points.
+  - In the application: measured pairs only, 5 to 10,000 of them; more are refused and not thinned out. It gives no standard errors of the constants. A search with 500 pairs or more took 6 to 10 seconds on a laptop, the limit of the plan is 0.2 s for the median of laws ([research log](RESEARCH_LOG.md)); the time on a phone is not known. In the browser it shows no share that is done. The page says where the data leave the constants of a law open, by the slopes at the fit; it does not fit again, so in such a law the constants are not always those of the smallest deviation. The bars of more than 2,000 uncertainties are not drawn.
 - **No confidence.** The models always return a well-formed expression and give no calibrated measure of trust.
 
 ## Inductive prover
@@ -144,6 +151,7 @@ This document lists what Project Cartesian does not show, the assumptions behind
 - **External problems.** The lead of the network there (<!--claim prover.d_tip.256.neural-->73 %<!--/claim--> against <!--claim prover.d_tip.256.linear-->66 %<!--/claim--> for the linear model) is one uncorrected comparison among several on 70 problems, without a registered gate. It is a hint, not a finding.
 - **Automation of Lean** was given 4 s per theorem and default options. Its rates and the rates within a number of steps are not comparable as performance.
 - **Small tiers.** With 240 theorems, differences below about 9 percentage points may go unnoticed. The intervals are taken over theories and do not cover the spread between the three trainings.
+- **Very large steps.** Lean can reach its work limit (200,000 heartbeats) while it checks a step with a very long formula. It happened once in the automatic tests, at a line of more than 10,000 characters (28 December 2026, run 52321168794); 31 fixed sets with together about 79,000 random steps showed no further case. A proof with such a step counts as not found, never as proved.
 - **Changes before registration.** The generator, the comparison of statement shapes, the time limit and the number of trainings were changed on the basis of pilots and of the leakage audit, before the test was registered. They are listed in `research-ai/cartesian_ai/prover/DEVIATIONS.md`.
 
 ## C++ runtime

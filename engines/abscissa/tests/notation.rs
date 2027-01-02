@@ -2,7 +2,8 @@
 //! limits, random input, and numerical agreement of the rewritten functions with the standard library.
 //! Their enclosures are tested in `engines/ordinate/tests/notation_enclosure.rs`.
 
-use abscissa::notation::{MAX_CHARS, MAX_DEPTH, Notation, Reading, Relation, Statement, read, read_with_names};
+use abscissa::notation::typeset::{self, Node};
+use abscissa::notation::{MAX_CHARS, MAX_DEPTH, Notation, Reading, Relation, Statement, read, read_with_names, restate, written};
 use abscissa::{BinOp, Expr, SplitMix64, Tape, UnaryOp, differentiate, parse_expr, parse_implicit, parse_latex};
 use Notation::{Latex, Text};
 
@@ -271,6 +272,45 @@ fn without_sq(e: &Expr) -> Expr {
     }
 }
 
+/// A typeset formula in one line, as a person would copy it: products without a sign where the tree says that
+/// the sign may be left out.
+fn linear(node: &Node) -> String {
+    match node {
+        Node::Number(digits) => digits.clone(),
+        Node::Scientific { digits, exponent } => format!("{digits}e{exponent}"),
+        Node::Name { base, index: None } => base.clone(),
+        Node::Name { base, index: Some(index) } => format!("{base}_{index}"),
+        Node::Sign(sign) => format!(" {sign} "),
+        Node::Times { needed } => if *needed { "·" } else { " " }.to_string(),
+        Node::Row(parts) => parts.iter().map(linear).collect(),
+        Node::Fraction(n, d) => format!("(({})/({}))", linear(n), linear(d)),
+        Node::Power(b, e) => format!("{}^({})", linear(b), linear(e)),
+        Node::Root { index: None, of } => format!("sqrt({})", linear(of)),
+        Node::Root { index: Some(n), of } => format!("root_{}({})", linear(n), linear(of)),
+        Node::Brackets(of) => format!("({})", linear(of)),
+        Node::Bars(of) => format!("abs({})", linear(of)),
+        Node::Call { name, power: None, of } => format!("{name}({})", linear(of)),
+        Node::Call { name, power: Some(n), of } => format!("{name}^({})({})", linear(n), linear(of)),
+    }
+}
+
+#[test]
+fn formulas_are_typeset_with_the_brackets_they_need() {
+    let text = |input: &str| linear(&typeset::statement(&read(input, Text).unwrap()));
+    for (input, printed) in [
+        ("y = 2x sin 3x", "y = 2 x sin(3 x)"),
+        ("(x^2 + y^2 - 9)^2 = 0", "(x^(2) + y^(2) − 9)^(2) = 0"),
+        ("x ln x = y", "x ln(x) = y"),
+        ("f(r) = 1/r", "f(r) = ((1)/(r))"),
+        ("x < 2*3", "x < 2·3"),
+        ("alpha_1 (x+1) = e^-x", "α_1 (x + 1) = e^( − x)"),
+        ("y = cbrt(x) + |x|", "y = root_3(x) + abs(x)"),
+        ("sin^2 x = tanh(y)/10^20", "sin^(2)(x) = ((tanh(y))/(10^(20)))"),
+    ] {
+        assert_eq!(text(input), printed, "{input}");
+    }
+}
+
 /// Text and LaTeX of a reading give the same reading. False if the rendering exceeds a limit.
 fn check_round_trip(input: &str, r: &Reading) -> bool {
     let mut names: Vec<&str> = r.parameters.iter().chain(&r.variables).map(String::as_str).collect();
@@ -278,6 +318,14 @@ fn check_round_trip(input: &str, r: &Reading) -> bool {
         names.extend([name.as_str(), of.as_str()]);
     }
     let mut complete = true;
+    let printed = linear(&typeset::statement(r));
+    // A name `e` or `pi` is printed like the constant.
+    if !names.iter().any(|n| matches!(*n, "e" | "pi" | "PI")) {
+        match read_with_names(&printed, Text, &names) {
+            Ok(again) => assert_eq!(without_sq(&again.expr), without_sq(&r.expr), "{input:?} was printed {printed:?}"),
+            Err(e) => assert!(e.message.contains("longer than") || e.message.contains("nested"), "{input:?} was printed {printed:?}: {e}"),
+        }
+    }
     for (text, notation) in [(&r.text, Text), (&r.latex, Latex)] {
         match read_with_names(text, notation, &names) {
             Ok(again) => {
@@ -356,10 +404,10 @@ fn readings_report_names_rewrites_and_renderings() {
     assert_eq!(r.parameters, ["a", "omega", "phi"]);
     assert_eq!(r.rewrites.len(), 1);
     assert_eq!((r.rewrites[0].function, r.rewrites[0].domain), ("tan(u)", "cos(u) not 0"));
-    assert_eq!(r.text, "y = a*sin(omega*t + phi) + sin(x)/cos(x)");
+    assert_eq!(r.text, "y = a*sin(omega*t + phi) + tan(x)");
     assert_eq!(
         r.latex,
-        r"y = a \sin\left(\omega t + \phi\right) + \frac{\sin\left(x\right)}{\cos\left(x\right)}"
+        r"y = a \sin\left(\omega t + \phi\right) + \tan\left(x\right)"
     );
     for (input, text, latex) in [
         ("1/2x", "(1/2)*x", r"\frac{1}{2} x"),
@@ -949,6 +997,140 @@ fn declared_names_are_not_split() {
     assert_eq!(r.expr, parse_expr("dq + dq").unwrap());
 }
 
+/// Names of a system of differential equations end in primes.
+#[test]
+fn declared_names_with_primes_are_read() {
+    let v = Expr::var;
+    let x = ["x", "x'", "x''"];
+    let tree = Expr::sub(Expr::mul(Expr::neg(v("k")), v("x'")), v("x"));
+    assert_eq!(read_with_names("-k x' - x", Text, &x).unwrap().expr, tree);
+    let theta = ["theta", "theta'"];
+    let cases: &[(&str, Notation, &[&str], &str)] = &[
+        ("x'", Text, &x, "x'"),
+        ("x’", Text, &x, "x'"),
+        ("x′", Text, &x, "x'"),
+        ("x''", Text, &x, "x''"),
+        ("x\"", Text, &x, "x''"),
+        ("x″", Text, &x, "x''"),
+        ("x”", Text, &x, "x''"),
+        ("x'''", Text, &["x'''"], "x'''"),
+        ("x‴", Text, &["x'''"], "x'''"),
+        ("x⁗", Text, &["x''''"], "x''''"),
+        ("x''", Latex, &x, "x''"),
+        (r"x^{\prime\prime}", Latex, &x, "x''"),
+        (r"x^\prime", Latex, &x, "x'"),
+        (r"\dot{x}'", Latex, &x, "x''"),
+        (r"\dot x", Latex, &x, "x'"),
+        (r"\ddot{x}", Latex, &x, "x''"),
+        (r"\dddot{x}", Latex, &["x'''"], "x'''"),
+        ("θ'", Text, &theta, "theta'"),
+        ("theta'", Text, &theta, "theta'"),
+        (r"\theta'", Latex, &theta, "theta'"),
+        (r"\dot{\theta}", Latex, &theta, "theta'"),
+        (r"\dot\theta", Latex, &theta, "theta'"),
+        (r"\theta^{\prime}", Latex, &theta, "theta'"),
+        ("x_1'", Text, &["x_1'"], "x_1'"),
+        ("x₁'", Text, &["x_1'"], "x_1'"),
+        (r"x_{1}'", Latex, &["x_1'"], "x_1'"),
+        (r"\dot{x}_1", Latex, &["x_1'"], "x_1'"),
+        (r"\dot{x_{1}}", Latex, &["x_1'"], "x_1'"),
+        ("vx'", Text, &["vx", "vx'"], "vx'"),
+        (r"\mathrm{vx}'", Latex, &["vx", "vx'"], "vx'"),
+        (r"\dot{\mathrm{vx}}", Latex, &["vx", "vx'"], "vx'"),
+    ];
+    for (input, notation, names, name) in cases {
+        let r = read_with_names(input, *notation, names).unwrap_or_else(|e| panic!("{input}: {e}"));
+        assert_eq!((&r.expr, r.text.as_str(), &r.warnings[..]), (&v(*name), *name, &[][..]), "{input}");
+        // Text and LaTeX read back.
+        for (again, notation) in [(&r.text, Text), (&r.latex, Latex)] {
+            assert_eq!(read_with_names(again, notation, names).unwrap().expr, r.expr, "{input} was written {again}");
+        }
+    }
+    for (input, text, latex) in [
+        ("kx'", "k*x'", "k x'"),
+        ("2x'x", "2*x'*x", "2 x' x"),
+        ("x'^2/2 - cos x", "x'^2/2 - cos(x)", r"\frac{x'^{2}}{2} - \cos\left(x\right)"),
+        ("x'² + |x''|", "x'^2 + abs(x'')", r"x'^{2} + \left|x''\right|"),
+        ("e^-x'", "e^(-x')", "e^{-x'}"),
+        ("sin x'*x", "sin(x')*x", r"\sin\left(x'\right) x"),
+    ] {
+        let r = read_with_names(input, Text, &x).unwrap();
+        assert_eq!((r.text.as_str(), r.latex.as_str()), (text, latex), "{input}");
+        assert_eq!(read_with_names(&r.latex, Latex, &x).unwrap().expr, r.expr, "{input}");
+        assert_eq!(read_with_names(&r.text, Text, &x).unwrap().expr, r.expr, "{input}");
+    }
+    let name = |base: &str, index: Option<&str>| Node::Name { base: base.into(), index: index.map(str::to_string) };
+    assert_eq!(typeset::expression(&v("theta'")), name("θ′", None));
+    assert_eq!(typeset::expression(&v("x_1''")), name("x″", Some("1")));
+    assert_eq!(read_with_names("x_1'", Text, &["x_1'"]).unwrap().latex, "x_{1}'");
+}
+
+#[test]
+fn primes_are_refused_where_no_unknown_has_them() {
+    let refused = |input: &str, notation, names: &[&str], position: usize, message: &str| {
+        let e = read_with_names(input, notation, names).expect_err(input);
+        assert!(e.position == position && e.message.contains(message), "{input}: {e}");
+    };
+    let x = ["x", "x'"];
+    refused("x''", Text, &x, 1, "x'' is not an unknown of this system.");
+    refused("2y' + 1", Text, &x, 2, "y' is not an unknown");
+    refused("x '", Text, &x, 2, "Derivatives");
+    refused("e'", Text, &x, 1, "Derivatives");
+    refused(r"1 + \ddot{x}", Latex, &x, 4, "x'' is not an unknown");
+    refused(r"\dot{x+1}", Latex, &x, 0, "no name below");
+    refused(r"\dot", Latex, &x, 0, "no name below");
+    refused(r"\dot{", Latex, &x, 0, "no name below");
+    refused(r"\dot{\dot{x}}", Latex, &x, 0, "no name below");
+    refused(r"2^x'", Latex, &x, 3, "A prime follows an exponent");
+    // Names without primes change nothing, whatever else is declared.
+    for names in [&[][..], &["x", "vx"]] {
+        for (input, notation, position, message) in [
+            ("f'(x)", Text, 1, "Derivatives"),
+            ("x''", Text, 1, "Derivatives"),
+            ("vx'", Text, 2, "Derivatives"),
+            ("x\"", Text, 1, "no meaning"),
+            (r"x^{\prime}", Latex, 3, "Derivatives"),
+            (r"\dot{x}", Latex, 0, r"\dot is not known"),
+        ] {
+            refused(input, notation, names, position, message);
+        }
+        assert_eq!(read_with_names("a(x+1)", Text, names).unwrap().warnings, []);
+    }
+}
+
+/// So the caller finds x(t) and x(t-1), which are no products in a system.
+#[test]
+fn names_in_front_of_brackets_give_a_warning_beside_primes() {
+    let places = |input: &str, notation| {
+        let r = read_with_names(input, notation, &["x", "x'"]).unwrap();
+        r.warnings.iter().filter(|w| w.message.contains("times the bracket")).map(|w| w.position).collect::<Vec<_>>()
+    };
+    assert_eq!(places("2x(t) - sin x'(t-1) + a(x+1)", Text), [2, 14, 23]);
+    assert_eq!(places(r"\dot{x}\left(t\right)", Latex), [12]);
+    assert_eq!(places("exp(t) + 2(t)", Text), []);
+}
+
+/// A prime or a dot somewhere in random input never causes a panic, and what is read is written back.
+#[test]
+fn random_input_with_primes_never_panics() {
+    let parts = ["x", "'", "''", "\"", "^", "{", "}", r"\prime", r"\dot", r"\ddot ", r"\theta", "_1", "(", ")", "t", "2", " ", "+", "vx", "e", "sin "];
+    let mut rng = SplitMix64::new(77);
+    let names = ["x", "x'", "x''", "vx", "vx'", "theta", "theta'", "x_1", "x_1'"];
+    let mut accepted = 0;
+    for _ in 0..cases(200_000) {
+        let input: String = (0..1 + rng.next_u64() % 8).map(|_| parts[(rng.next_u64() % parts.len() as u64) as usize]).collect();
+        for notation in [Text, Latex] {
+            let Ok(r) = read_with_names(&input, notation, &names) else { continue };
+            accepted += 1;
+            for (again, notation) in [(&r.text, Text), (&r.latex, Latex)] {
+                let back = read_with_names(again, notation, &names).unwrap_or_else(|e| panic!("{input:?} was written {again:?}: {e}"));
+                assert_eq!(without_sq(&back.expr), without_sq(&r.expr), "{input:?} was written {again:?}");
+            }
+        }
+    }
+    assert!(accepted > cases(2_000), "{accepted}");
+}
+
 fn random_tree(rng: &mut SplitMix64, depth: usize) -> Expr {
     const NAMES: [&str; 8] = ["x", "y", "dq", "c_1", "theta", "_", "v_max", "a_1_2"];
     const UNARY: [UnaryOp; 8] = [
@@ -1203,4 +1385,84 @@ fn rewritten_functions_agree_with_the_standard_library() {
         assert!((Tape::compile(&cbrt, &["x"]).eval_dual(&[x], 0).der - 1.0 / 12.0).abs() < 1e-16);
         assert!(slope.eval_scalar(&[x]).is_nan());
     }
+}
+
+/// The expression has no tangent, and the printed formula says what was typed. Both are checked by reading it back.
+#[test]
+fn functions_are_printed_under_the_names_that_were_typed() {
+    for (input, text, latex, printed) in [
+        ("y = tan(x)/4", "y = tan(x)/4", r"y = \frac{\tan\left(x\right)}{4}", "y = ((tan(x))/(4))"),
+        ("cot^2 x", "cot(x)^2", r"\cot^{2}\left(x\right)", "cot^(2)(x)"),
+        ("2 sec x csc x", "2*sec(x)*csc(x)", r"2 \sec\left(x\right) \csc\left(x\right)", "2 sec(x) csc(x)"),
+        ("log_2 x", "log_2(x)", r"\log_{2}\left(x\right)", "log₂(x)"),
+        ("log_2^3(x)", "log_2(x)^3", r"\log_{2}\left(x\right)^{3}", "log₂(x)^(3)"),
+        ("-lg(x+1)", "-log_10(x + 1)", r"-\log_{10}\left(x + 1\right)", " − log₁₀(x + 1)"),
+        ("log_a x", "log_a(x)", r"\log_{a}\left(x\right)", "log_a(x)"),
+        ("log_a(x)^2", "log_a(x)^2", r"\log_{a}\left(x\right)^{2}", "(log_a(x))^(2)"),
+        ("log_(v_1)(x)", "log_(v_1)(x)", r"\log_{v_{1}}\left(x\right)", "((ln(x))/(ln(v_1)))"),
+        ("log_(a+1)(x)", "log_(a + 1)(x)", r"\log_{a + 1}\left(x\right)", "((ln(x))/(ln(a + 1)))"),
+        ("root_4(x) + root_6 x", "root_4(x) + root_6(x)", r"\sqrt[4]{x} + \sqrt[6]{x}", "root_4(x) + root_6(x)"),
+        ("sinh(tan x)", "sinh(tan(x))", r"\sinh\left(\tan\left(x\right)\right)", "sinh(tan(x))"),
+        ("tan(tan(log_2 x))", "tan(tan(log_2(x)))", r"\tan\left(\tan\left(\log_{2}\left(x\right)\right)\right)", "tan(tan(log₂(x)))"),
+        // Both forms in one formula stay apart, and what was typed by hand gets no name.
+        ("tan x = sin x/cos x", "tan(x) = sin(x)/cos(x)", r"\tan\left(x\right) = \frac{\sin\left(x\right)}{\cos\left(x\right)}", "tan(x) = ((sin(x))/(cos(x)))"),
+        ("1/cos x", "1/cos(x)", r"\frac{1}{\cos\left(x\right)}", "((1)/(cos(x)))"),
+        ("ln(x)/ln(2)", "ln(x)/ln(2)", r"\frac{\ln\left(x\right)}{\ln\left(2\right)}", "((ln(x))/(ln(2)))"),
+        ("sqrt(sqrt(x))", "sqrt(sqrt(x))", r"\sqrt{\sqrt{x}}", "sqrt(sqrt(x))"),
+    ] {
+        let r = read(input, Text).unwrap();
+        assert_eq!((r.text.as_str(), r.latex.as_str()), (text, latex), "{input}");
+        assert_eq!(linear(&typeset::statement(&r)), printed, "{input}");
+        assert!(check_round_trip(input, &r));
+        // No name in the expression that is computed.
+        assert!(r.expr.free_vars().iter().all(|n| ["x", "a", "v_1"].contains(&n.as_str())), "{input}");
+    }
+    assert_eq!(read("tan x", Text).unwrap().expr, expected("sin(x)/cos(x)"));
+    // `f` and `f = y` as well.
+    assert_eq!(linear(&typeset::statement(&read("tan x = y", Text).unwrap())), "tan(x) = y");
+}
+
+/// Other expressions about a formula have the names that were typed in it, and no others.
+#[test]
+fn names_are_kept_in_other_expressions() {
+    let expr = |source: &str| read(source, Text).unwrap().expr;
+    let typed = read("y = tan(x) + log_2(x) + root_6(x)", Text).unwrap();
+    for (other, text) in [
+        ("2 tan(3x)", "2*tan(3*x)"),
+        ("1/cos(x) + log_3(x)", "1/cos(x) + ln(x)/ln(3)"),
+        ("log_2(tan x)^2", "log_2(tan(x))^2"),
+        ("sin(x)/cos(2x)", "sin(x)/cos(2*x)"),
+        ("root_6(x + 1) + root_4(x)", "root_6(x + 1) + sqrt(sqrt(x))"),
+    ] {
+        assert_eq!(typed.names().written(&expr(other)).text, text, "{other}");
+        let new = restate(&typed, &expr(other), None);
+        assert_eq!(new.text, format!("y = {text}"));
+        assert_eq!(read(&new.text, Text).unwrap().expr, expr(other));
+    }
+    let plain = read("y = sin(x)/cos(x)", Text).unwrap();
+    assert!(plain.printed.is_none());
+    assert_eq!(restate(&plain, &expr("tan x"), None).text, "y = sin(x)/cos(x)");
+}
+
+#[test]
+fn a_statement_can_be_written_about_other_sides() {
+    let expr = |source: &str| read(source, Text).unwrap().expr;
+    let of = |source: &str, left: &str, right: Option<&str>| {
+        restate(&read(source, Text).unwrap(), &expr(left), right.map(expr).as_ref())
+    };
+    for (source, left, right, text, latex) in [
+        ("y = 2x", "5x", None, "y = 5*x", "y = 5 x"),
+        ("x + x = y", "2x", None, "y = 2*x", "y = 2 x"),
+        ("g(t) = t t", "t^2", None, "g(t) = t^2", "g\\left(t\\right) = t^{2}"),
+        ("x^2 = 4", "x^2 - 4", Some("0"), "x^2 - 4 = 0", "x^{2} - 4 = 0"),
+        ("x < 4", "x - 4", Some("0"), "x - 4 < 0", "x - 4 < 0"),
+    ] {
+        let new = of(source, left, right);
+        assert_eq!((new.text.as_str(), new.latex.as_str()), (text, latex), "{source}");
+        // The printed parts are those of the same text.
+        assert_eq!(new.tree, typeset::statement(&read(text, Text).unwrap()), "{source}");
+    }
+    let alone = written(&expr("x/3"));
+    assert_eq!((alone.text.as_str(), alone.latex.as_str()), ("x/3", "\\frac{x}{3}"));
+    assert_eq!(alone.tree, typeset::expression(&expr("x/3")));
 }
