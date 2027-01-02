@@ -451,10 +451,13 @@ export const spaceFlows = {
     await drag(t, [width * 0.3, height * 0.6], [width * 0.3 + 50, height * 0.6]);
     await settled(page);
     assert.equal(await angle.inputValue(), "40.0", "a way of 50 pixels turns by 20 degrees");
-    // With reduced motion playing goes on in steps.
+    // Somebody asks for this movement, so it is smooth with reduced motion too, which every page of these tests has.
+    assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches));
     await press(page.getByRole("button", { name: "Play", exact: true }));
-    await until("the first step", async () => (await angle.inputValue()) !== "40.0");
-    assert.equal(Number(await angle.inputValue()) % 15, 10, "a step of 15 degrees");
+    const played = new Set();
+    await until("many angles", async () => played.add(await angle.inputValue()).size > 5);
+    const steps = [...played].map(Number).map((a, i, all) => (i ? Math.abs(a - all[i - 1]) : 0));
+    assert.ok(steps.filter((d) => d > 0 && d < 14).length >= 3, `small steps: ${[...played]}`);
     await press(page.getByRole("button", { name: "Pause" }));
     await undo(t);
     await until("the angle before playing", async () => (await angle.inputValue()) === "40.0");
