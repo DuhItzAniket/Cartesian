@@ -26,7 +26,7 @@ export interface Engine {
   plot(request: PlotRequest, signal?: AbortSignal): Promise<PlotResult>;
   /** Bounds of left minus right side on an empty tile of a plot with the same request. */
   tileBounds(request: PlotRequest, tile: Tile): Promise<TileBounds>;
-  /** The method of the comparison on the first page, on a grid of `cells` by `cells`. */
+  /** The method of the comparison in the help, on a grid of `cells` by `cells`. */
   signTest(request: PlotRequest, cells: number, signal?: AbortSignal): Promise<SignTest>;
   /** Computes a surface in space. Rejects like `plot`. */
   surface(request: SurfaceRequest, watch?: Watch): Promise<SurfaceResult>;

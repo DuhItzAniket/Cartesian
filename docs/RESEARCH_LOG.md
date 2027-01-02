@@ -723,6 +723,34 @@ Earlier methods on the same records, common refit. The rules and settings of the
 
 - **Not run:** the workflow, any phone, macOS, iOS, Lean, the Python tests, and `hybrid_native.py` on the validation records.
 
+### Entry 056: One page for plots, surfaces, runs, laws and algebra
+- **Date:** 2027-01-02
+- **Question:** Can the page be rebuilt with far fewer words without a limit of a result being lost, and do the words of the engines hold when somebody searches for a false one?
+- **Status:** Local branch `app-next`, not published. Simulate, Data, Simplify and Derivative have views, and four pictures of one project keep their views. No gate of the plan is met, and nobody has used the page on a device.
+- **Decisions.**
+  - The line below the picture has one sign, one word and the limits of the word. A limit may be shortened, never dropped. The line is the same for all four pictures, and all sentences come from one file that knows nothing but results (`app/src/claims.ts`).
+  - Three words of evidence, no fourth. The steps of a simplification have a number and the sentence "replayed by this application, not by Lean"; its certificate is a file.
+  - The condition of a shorter form, such as x ≠ 0, stands behind the result and is repeated in the message when the result is taken over, because the new equation is drawn there too.
+  - Every picture has its own view. A scale that suits data would bend the circles of the plane.
+  - A law is never shown without the sign of its limits. Without uncertainties even noise comes back as a law.
+  - A former picture is dotted, a part that both runs do not confirm is dashed, and nothing else is either.
+  - There is one logo; the choice of a light one is gone.
+- **False words found by a search for them** (random systems, equations, surfaces and laws against SciPy and mpmath; done once, the programs are not in the repository):
+  - The run for the comparison had the same steps as the first one if the longest step was short, or if a condition ended the run early. In 1,100 random systems the former code gave 6 differences far below the error, the present one none; with a condition it was 2 of 750, now none.
+  - A derivative whose values are all too small for the computer, and a surface whose height exists on a line only, were called Measured. They are a Preview now.
+  - In about 13,000 simplified and 13,000 derived random equations, 40,000 points in empty tiles, 5,207 zeros of surfaces and 240 searches for laws no wrong word was left.
+- **Size on one laptop** (Windows 11, Core i7-14650HX): WebAssembly module 1,504,846 bytes, compressed 546 kB, no imports; the technical review of the design expected 1.1 MB. Script 600 kB, compressed 217 kB. The page reads 2.6 MB at the start, 0.4 MB of it the font for formulas.
+- **Times** on the same laptop in Chromium 161 without a graphics card, page from a local server, nothing cached, median of nine and range. They are no benchmark and say nothing about a phone:
+
+| | 1440 x 900 | 390 x 844, three pixels per unit | the same, processor slowed down four times |
+|---|---|---|---|
+| start to the empty plane | 105 ms (102 to 137) | 103 ms (90 to 106) | 351 ms (334 to 373) |
+| last letter of `y = sin(x)` to its curve | 65 ms (60 to 70) | 37 ms (32 to 42) | 163 ms (140 to 177) |
+| start to the curve of the last project | 139 ms (131 to 147) | 84 ms (78 to 102) | 346 ms (327 to 370) |
+
+- **Tests:** 148 in Rust for bridge and shapes, 278 in Node.js, 390 in Chromium. 34 plots, 32 shapes, 11 runs and 11 searches are as stored, natively and as WebAssembly.
+- **Not run:** the workflow, any phone, Firefox, WebKit, a screen reader, the native window with the new page, Lean, and `hybrid_native.py` on the validation records.
+
 ---
 
 ## 2. Lean theorems in v0.7.0

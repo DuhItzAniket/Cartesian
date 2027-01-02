@@ -1,6 +1,6 @@
 # Plan for the application
 
-Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phases 4b and 4c were added on the same day. Phases 1 to 3 and 4b have begun: the application is in [`app/`](../app/README.md), and its state is recorded in entries 044 to 055 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md). Since 1 January 2027 parts of 4c, 5 and 6 exist below the page ([state](#state-of-1-january-2027)).
+Plan of 28 December 2026. When it was written, only throwaway trials existed. No dates are promised. Phases 4b and 4c were added on the same day. Phases 1 to 3 and 4b have begun: the application is in [`app/`](../app/README.md), and its state is recorded in entries 044 to 056 of the [research log](RESEARCH_LOG.md) and in [HANDOFF.md](../HANDOFF.md). Since January 2027 parts of 4c, 5 and 6 exist as well ([state](#state-of-2-january-2027)).
 
 **[T]** means tested during the preparation of this plan or counted from stored results. The programs of these trials are not in the repository. **[S]** means from a source (section 9).
 
@@ -206,12 +206,12 @@ Read on 28 December 2026:
 
 The Simulate view shows motion, not only curves: objects are launched by dragging an arrow (place, speed, direction), move live with trail and arrows for velocity and force, and equations can be changed while they run. Many particles at once, vector fields as arrows and as flowing particles, a camera that follows, export as video. A trial with the real solver as WebAssembly exists outside the repository.
 
-## State of 1 January 2027
+## State of 2 January 2027
 
-No gate of the phases below is met. Simulate and Data have a view since 2 January 2027; simplification has none yet.
+No gate of the phases below is met. Since this day every part in the table has its view ([app/README.md](../app/README.md), entry 056).
 
 | Phase | Exists, natively and as WebAssembly | Missing |
 |---|---|---|
 | 4c. Simulate | Systems of ordinary differential equations as text, runs that are compared with a finer run, pause, saving and continuing, arrows of the direction field (entry 052) | Fields, many particles, a Hamiltonian as input, own spacetimes, changes during a run |
 | 5. Find a formula | Laws from measured pairs, tables from files and pasted text (entry 054) | Trajectories and fields, about which the gate speaks; the comparison on the validation records. The limit of 0.2 s is missed: a search takes 0.3 to 10 s on a laptop. No phone was measured |
-| 6. Version 1.0 | Simplification with steps, conditions and a certificate as a file, and derivatives (entry 053), and their view | A check by Lean in the application; the run of the workflow that gives 12 stored certificates to Lean; the manual |
+| 6. Version 1.0 | Simplification with steps, conditions and a certificate as a file, and derivatives (entry 053) | A check by Lean in the application; the run of the workflow that gives 12 stored certificates to Lean; the manual |

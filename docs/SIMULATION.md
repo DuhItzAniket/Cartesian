@@ -1,6 +1,6 @@
 # Simulations defined by the user
 
-Plan and interface for the part of the application in which users write their own equations and run them. The methods and their tests are in [METHODS.md](METHODS.md), sections 8.4, 9.7 and 11.4, the limits in [LIMITATIONS.md](LIMITATIONS.md#physics-applicate). State: 1 January 2027. The engines exist. The application reads systems of ordinary differential equations and runs them ([section 8](#8-in-the-application)); no page shows them yet. Fields, mechanics from a Hamiltonian and own spacetimes are not connected.
+Plan and interface for the part of the application in which users write their own equations and run them. The methods and their tests are in [METHODS.md](METHODS.md), sections 8.4, 9.7 and 11.4, the limits in [LIMITATIONS.md](LIMITATIONS.md#physics-applicate). State: 2 January 2027. The engines exist. The application reads systems of ordinary differential equations and runs them ([section 8](#8-in-the-application)), and its tab Simulate shows them ([app/README.md](../app/README.md#simulate)). Fields, mechanics from a Hamiltonian and own spacetimes are not connected.
 
 ## 1. What can be defined
 
