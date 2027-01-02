@@ -192,6 +192,7 @@ The results that `scripts/reproduce_paper.sh --with-models` makes were regenerat
 
 ### Fixed
 
+- **Runs in the application** could be called Measured beside a second run with the same steps: with a longest step of at most a 5,000th of the range, or if a condition ended the run early. The second run now has shorter steps in every case. Ends that lie rows apart, quantities and states that do not move in the first run are compared as well (2 January 2027).
 - The test that sends random proof steps to Lean chose other steps in every run, because it depended on the order of a set. The steps are now the same in every run.
 - **Lost zeros.** Interval endpoints were rounded to nearest, so tiles that contain a zero could be labelled free of zeros.
 - **False equations.** Constants were folded with rounding, for example for 2^53 + 1; folding now happens only if the result is exact.

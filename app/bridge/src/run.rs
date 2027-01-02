@@ -2,9 +2,9 @@
 //!
 //! A run goes through phases. If there is a condition, its end is looked for first, so that the rows can be
 //! spread over the part that is run. Then the run itself writes its rows. At the end a second run with a
-//! hundredth of the tolerance and with steps of at most a 5000th of the length is compared with it row by row.
-//! Only a run that agrees with this one is "Measured". The difference is no bound of the error: both can miss
-//! something that is shorter than their steps.
+//! hundredth of the tolerance and with shorter steps is compared with it row by row: of at most a 5000th of the
+//! length, and always shorter than the longest step of the run itself. Only a run that agrees with this one is
+//! "Measured". The difference is no bound of the error: both can miss something that is shorter than their steps.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -24,7 +24,7 @@ pub const MOST_RUNS: usize = 4;
 pub const MOST_ROWS: u32 = 20_000;
 /// Memory that a run may take if the request names no limit.
 pub const DEFAULT_MEMORY: u64 = 256 << 20;
-/// Largest difference of the two runs, as a share of the range of a state, for which they agree.
+/// Largest difference of the two runs for which they agree, as a share of the range of a state or quantity.
 pub const AGREEMENT: f64 = 0.01;
 /// Evaluations of a formula beyond which the finer run is not started unless it is asked for.
 pub const MOST_COMPARISON: f64 = 2e9;
@@ -36,6 +36,13 @@ const LAST_NUMBERS: f64 = 1e290;
 /// Two times closer than this share of the distance of the rows are the same row. Far from 0 the times of
 /// rows are rounded by up to 1e-7 of it.
 const SAME_TIME: f64 = 1e-6;
+/// The finer run has at least so many steps for one of the run. Steps that are shorter by this factor leave about
+/// an eighth of the error, so the difference shows the rest. With nearly the same steps it would show nothing.
+const FINER: f64 = 1.5;
+/// A state that changes by less than this share of its size does not move, up to rounding.
+const STILL: f64 = 1e-9;
+/// Rows at which the size of a quantity is looked at, for [`Run::scales`].
+const SAMPLES: usize = 200;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunRequest<'a> {
@@ -190,15 +197,21 @@ impl Plan {
         ((to - self.from).abs() / f64::from(self.rows)).max(least)
     }
 
-    /// The control of the run for the comparison, which stops here at the latest.
-    fn finer(&self, to: f64) -> Control {
-        let most = (to - self.from).abs() / 5000.0;
+    /// A step that is still far longer than the distance of two numbers at this time.
+    fn shortest(&self, to: f64) -> f64 {
+        64.0 * f64::EPSILON * self.from.abs().max(to.abs())
+    }
+
+    /// The control of the run for the comparison with one that has come this far.
+    fn finer(&self, reached: f64) -> Control {
+        let most = ((reached - self.from).abs() / 5000.0).max(self.shortest(reached));
         Control {
             relative: (self.control.relative / 100.0).max(1e-13),
             absolute: (self.control.absolute / 100.0).max(f64::MIN_POSITIVE),
             longest: match self.control.longest {
                 0.0 => most,
-                given => given.min(most),
+                // Where this limit and not the tolerance sets the steps, both runs had the same ones.
+                given => (given / growth(self.control.method)).min(most),
             },
             ..self.control
         }
@@ -283,7 +296,9 @@ pub struct Run {
     left_out: bool,
     /// See [`MOST_COMPARISON`]; smaller in tests.
     most_comparison: f64,
+    /// What a difference of each state and quantity is compared with.
     scales: Vec<f64>,
+    /// Rows that were compared, and whether no time was different so far.
     compared: usize,
     comparable: bool,
     disagreed: bool,
@@ -512,7 +527,7 @@ impl Run {
         let row = self.waiting[start..start + width].to_vec();
         self.taken += 1;
         match self.phase {
-            Phase::Comparing => self.compare(&row, false),
+            Phase::Comparing => self.compare(&row),
             _ if self.lost => {}
             // The run has gone on behind it.
             _ if !self.failing.is_nan() => self.lose()?,
@@ -585,49 +600,48 @@ impl Run {
         Ok(())
     }
 
-    /// Compares a row of the finer run with the one of the same time, or both ends, whose times can differ.
-    fn compare(&mut self, row: &[f64], are_ends: bool) {
-        let Some(own) = self
-            .table
-            .chunks_exact(self.plan.width())
-            .nth(self.compared)
-        else {
-            return;
-        };
-        let same_time = are_ends || (own[0] - row[0]).abs() <= SAME_TIME * self.interval;
-        if !self.comparable || !same_time {
-            self.comparable = false;
+    /// Compares a row of the finer run with the one of the same time.
+    fn compare(&mut self, row: &[f64]) {
+        let count = self.table.len() / self.plan.width();
+        if self.compared == count {
             return;
         }
+        let time = self.table[self.compared * self.plan.width()];
+        if (time - row[0]).abs() <= SAME_TIME * self.interval {
+            self.compare_with(self.compared, row);
+            self.compared += 1;
+        } else if !(self.off_raster && self.compared + 1 == count) {
+            // Only the end of a run that a condition ends lies between two rows.
+            self.comparable = false;
+        }
+    }
+
+    /// Compares a row of the finer run with the row of this number.
+    fn compare_with(&mut self, number: usize, row: &[f64]) {
+        let width = self.plan.width();
+        let own = &self.table[number * width..(number + 1) * width];
         let inputs = self.plan.inputs(row);
-        let states = self.plan.rates.len();
-        let quantities = self
-            .plan
-            .quantities
-            .iter()
-            .map(|q| q.tape.eval_scalar(&inputs));
+        let quantities = (self.plan.quantities.iter()).map(|q| q.tape.eval_scalar(&inputs));
         let values = row[1..].iter().copied().chain(quantities);
         let mut largest: f64 = 0.0;
         for (i, (v, facts)) in values.zip(&mut self.facts).enumerate() {
-            let difference = (v - own[1 + i]).abs();
+            let own = own[1 + i];
+            if !v.is_finite() && !own.is_finite() {
+                continue;
+            }
+            let difference = (v - own).abs();
             if difference > facts.difference {
                 (facts.difference, facts.difference_at) = (difference, row[0]);
             }
-            if i < states {
-                let share = difference / self.scales[i];
-                largest = if share.is_nan() {
-                    f64::INFINITY
-                } else {
-                    largest.max(share)
-                };
-            }
+            let share = difference / self.scales[i];
+            // A value in one of the runs only is no agreement.
+            largest = largest.max(if share.is_nan() { f64::INFINITY } else { share });
         }
         self.largest_share = self.largest_share.max(largest);
         self.disagreed |= largest > AGREEMENT;
         if !self.disagreed {
-            self.agrees_until = own[0];
+            self.agrees_until = self.table[number * width];
         }
-        self.compared += 1;
     }
 
     /// Called when the simulation of a phase has ended and all of its rows were taken.
@@ -682,12 +696,12 @@ impl Run {
             _ => {
                 self.finer_ended = how;
                 self.phase = Phase::Done;
-                // A run that a condition ends mostly ends between two rows of the finer one.
+                // A condition mostly ends both runs between two rows, and not at the same time.
                 let finer =
                     (self.finer.as_ref()).ok_or_else(|| internal("There is no simulation."))?;
-                if how == self.ended && self.compared + 1 == self.table.len() / self.plan.width() {
+                if how == self.ended {
                     let end = [&[finer.time()], &finer.state().map_err(refusal)?[..]].concat();
-                    self.compare(&end, true);
+                    self.compare_with(self.table.len() / self.plan.width() - 1, &end);
                 }
                 Ok(())
             }
@@ -729,19 +743,60 @@ impl Run {
             self.left_out = true;
             return Ok(());
         }
+        let reached = self.last_time();
         let control = Control {
             interval: self.interval,
-            ..self.plan.finer(self.to)
+            ..self.plan.finer(reached)
         };
-        self.finer = Some(self.plan.simulation(control, self.to)?);
-        let states = self.plan.rates.len();
-        self.scales = self.facts[..states].iter().map(scale_of).collect();
+        // A run that ends much later does not agree, and its steps are made for the part that is run.
+        let length = reached - self.plan.from;
+        let more = (2.0 * AGREEMENT * length.abs()).max(self.plan.shortest(reached));
+        let beyond = reached + more.copysign(length);
+        let is_before = (beyond - self.to) * (self.to - self.plan.from) < 0.0;
+        let to = match self.ended {
+            Ended::Event if is_before => beyond,
+            _ => self.to,
+        };
+        self.finer = Some(self.plan.simulation(control, to)?);
+        self.scales = self.scales();
         for facts in &mut self.facts {
             (facts.difference, facts.difference_at) = (0.0, self.plan.from);
         }
         (self.largest_share, self.agrees_until) = (0.0, self.plan.from);
         self.phase = Phase::Comparing;
         Ok(())
+    }
+
+    /// For a state its range. For a quantity also the change that it makes at least if the states change by their
+    /// range: a conserved energy has no range apart from its error.
+    fn scales(&self) -> Vec<f64> {
+        let (states, width) = (self.plan.rates.len(), self.plan.width());
+        let (of_states, of_quantities) = self.facts.split_at(states);
+        let mut scales: Vec<f64> = of_states.iter().map(scale_of).collect();
+        let step = (self.table.len() / width).div_ceil(SAMPLES).max(1);
+        for (facts, quantity) in of_quantities.iter().zip(&self.plan.quantities) {
+            let mut least = f64::INFINITY;
+            for row in self.table.chunks_exact(width).step_by(step) {
+                let inputs = self.plan.inputs(&row[..=states]);
+                let change = |i: &usize| match *i {
+                    0 => 0.0,
+                    i => (quantity.tape.eval_dual(&inputs, i).der * scales[i - 1]).abs(),
+                };
+                least = least.min(quantity.reads.iter().map(change).sum());
+            }
+            let range = facts.high - facts.low;
+            scales.push(if least.is_finite() {
+                range.max(least)
+            } else {
+                range
+            });
+        }
+        // Zero throughout has no size. What lies below the absolute tolerance is not controlled anyway.
+        let least = (self.plan.control.absolute / AGREEMENT).min(f64::MAX);
+        for scale in scales.iter_mut().filter(|s| **s == 0.0) {
+            *scale = least;
+        }
+        scales
     }
 
     /// The word for the kind of evidence: two runs agree, or nothing is known about the error.
@@ -755,7 +810,9 @@ impl Run {
             && self.finer_ended == self.ended
             && main.warnings() == 0
             && finer.warnings() == 0
+            && finer.progress().steps as f64 >= FINER * main.progress().steps as f64
             && self.finite
+            && self.comparable
             && !self.disagreed
             && (main.time() - finer.time()).abs() <= AGREEMENT * length
     }
@@ -773,13 +830,13 @@ impl Run {
         &self.facts
     }
 
-    /// Up to this time no state of the two runs differs by more than [`AGREEMENT`] of its range. NaN before
-    /// the comparison.
+    /// Up to this time no state and no quantity of the two runs differs by more than [`AGREEMENT`] of its scale. NaN
+    /// before the comparison.
     pub fn agrees_until(&self) -> f64 {
         self.agrees_until
     }
 
-    /// Largest difference of the two runs as a share of the range of its state. NaN before the comparison.
+    /// Largest difference of the two runs as a share of its scale. NaN before the comparison.
     pub fn largest_share(&self) -> f64 {
         self.largest_share
     }
@@ -1092,18 +1149,14 @@ fn largest(state: &[f64]) -> Option<usize> {
     (0..state.len()).reduce(larger)
 }
 
-/// What a difference of a state is compared with: its range, or its size if it hardly moves.
+/// The range of a state. If that is only rounding, a hundred times of it, so that rounding agrees and nothing else.
 fn scale_of(facts: &Facts) -> f64 {
-    let (range, size) = (
-        facts.high - facts.low,
-        facts.high.abs().max(facts.low.abs()),
-    );
-    if range >= 1e-9 * size && range > 0.0 {
+    let range = facts.high - facts.low;
+    let still = STILL * facts.high.abs().max(facts.low.abs());
+    if range >= still {
         range
-    } else if size > 0.0 {
-        size
     } else {
-        1.0
+        still / AGREEMENT
     }
 }
 
