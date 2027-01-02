@@ -101,7 +101,7 @@ export function viewOfPoints(extent: View, size: Size, fontSize: number, buttons
 }
 
 /** Room for the numbers of the axes, and on phones for the buttons over the picture. */
-export const roomFor = (fontSize: number, buttons = false): Room => ({ left: 4.6 * fontSize, right: (buttons ? 4.4 : 2) * fontSize, top: 2.4 * fontSize, bottom: 3 * fontSize });
+export const roomFor = (fontSize: number, buttons = false): Room => ({ left: 4.6 * fontSize, right: (buttons ? 4.9 : 2) * fontSize, top: 2.4 * fontSize, bottom: 3 * fontSize });
 
 /** The least of 1, 2 or 5 times a power of ten that is not smaller. */
 export function roundUp(value: number): number {
@@ -180,9 +180,9 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
 
   // The names stand in the two corners in which the axes end. They give way to a curve that leaves the picture there.
   const letters = 1.2 * fontSize;
-  const named = (letter: string, name: string) => {
+  const named = (letter: string, name: string, most: number) => {
     const wide = measure(letter, letters, true);
-    const short = name && shortened(name, (t) => number(t) <= 0.5 * width);
+    const short = name && shortened(name, (t) => number(t) <= most * width);
     // "x (t)" and not "x t", which would be a product. A name with a unit has brackets of its own.
     const rest = short === "" || short === letter ? "" : /[([]/.test(short) ? short : `(${short})`;
     const comma = rest !== "" && rest === short ? "," : "";
@@ -193,7 +193,7 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
   const places: [number | null, number | null] = [null, null];
   if (xs) {
     const moving = chart.live === "moving" && kept !== null;
-    const x = named("x", chart.names[0]);
+    const x = named("x", chart.names[0], 1 / 3);
     for (let left = width - 10 * u - x.wide; left > 0.3 * width; left -= 8 * u) {
       const at = { left: moving ? (kept.names[0] ?? left) : left, top: row - half, width: x.wide, height: 2 * half };
       if (moving ? kept.names[0] === null : !clear(at)) continue;
@@ -201,7 +201,7 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
       places[0] = at.left;
       break;
     }
-    const y = named("y", chart.names[1]);
+    const y = named("y", chart.names[1], 1 / 2);
     for (let left = 10 * u; left + y.wide < 0.7 * width; left += 8 * u) {
       const at = { left: moving ? (kept.names[1] ?? left) : left, top: 8 * u, width: y.wide, height: 2 * half };
       if (moving ? kept.names[1] === null : !clear(at)) continue;

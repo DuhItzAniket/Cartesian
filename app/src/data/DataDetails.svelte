@@ -4,6 +4,7 @@
   import { hasMath, lineOf } from "../formula/text.ts";
   import ClaimText from "../parts/ClaimText.svelte";
   import { fade } from "../parts/fade.ts";
+  import FormulaLine from "../parts/FormulaLine.svelte";
   import Icon from "../parts/Icon.svelte";
   import IconButton from "../parts/IconButton.svelte";
   import { count, milliseconds } from "../plot/words.ts";
@@ -53,7 +54,7 @@
   {#if law && result}
     <section class="sec">
       <div class="named">
-        <p class="formula grow" {@attach fade}><span>{#if hasMath()}<Formula tree={law.tree} />{:else}{law.text}{/if}</span></p>
+        <p class="grow"><FormulaLine of={law} title={law.text}>{#if hasMath()}<Formula tree={law.tree} broken />{:else}{law.text}{/if}</FormulaLine></p>
         <IconButton icon="copy" label="Copy the law as LaTeX" onclick={() => void copyLatexOf(session, law.text)} />
       </div>
       <dl class="kv" data-test="law">
@@ -104,6 +105,9 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
+  }
+  .named > p {
+    min-width: 0;
   }
   .formula {
     overflow: auto hidden;
