@@ -5,6 +5,7 @@
 //! `none` if nothing could be fitted, `undescribed` if the first law does not describe the data, `constant` if
 //! it does not contain x, and else `law`.
 
+use abscissa::Tape;
 use abscissa::notation::{self, typeset};
 use cartesian_shapes::Refusal;
 use cartesian_shapes::laws::{self as engine, Pairs, signs};
@@ -28,6 +29,11 @@ const UNRESOLVED: f64 = 5e-6;
 /// its limit, but a law that explains less than 90 % would come without its sign.
 const RESOLVED_SHARE: f64 = 0.9999;
 const RESOLVED_SHARE_WEIGHTED: f64 = 0.9;
+/// A constant is not fixed by the data if its standard error is larger than this share of it, and if the others
+/// make up for its change: alone it would be known this many times better. A term that the data hardly need has the
+/// first and not the second.
+const LOOSE_SHARE: f64 = 0.25;
+const LOOSE_FACTOR: f64 = 10.0;
 /// Bytes before the columns of a request.
 pub(crate) const HEAD: usize = 32;
 
@@ -39,6 +45,8 @@ pub struct Found {
     pub weighted: bool,
     /// The printed equations of the laws, in their order, and that of the law without the suspected pair.
     trees: Vec<String>,
+    /// Of every law: some of its constants can take very different values together, and the law stays as good.
+    pub loose: Vec<bool>,
     suspect_tree: Option<String>,
 }
 
@@ -70,6 +78,11 @@ pub fn search(
             .laws
             .iter()
             .map(|law| tree(&law.shown))
+            .collect::<Result<_, _>>()?,
+        loose: found
+            .laws
+            .iter()
+            .map(|law| is_loose(law, &pairs))
             .collect::<Result<_, _>>()?,
         suspect_tree: found.suspect.as_ref().map(|s| tree(&s.shown)).transpose()?,
         found,
@@ -179,6 +192,85 @@ fn tree(law: &str) -> Result<String, Error> {
     Ok(json::node(&typeset::statement(&reading)))
 }
 
+/// Whether the data leave some constants of a law open: in 11313 e^(-0.45|x|) sin(0.00032 x) they know the product of
+/// two of them and not the two. It follows from the slopes of the law in its constants, as if the law were linear
+/// in them near the fit.
+fn is_loose(law: &engine::Law, pairs: &Pairs) -> Result<bool, Error> {
+    let count = law.constants.len();
+    if count < 2 {
+        return Ok(false);
+    }
+    let names: Vec<String> = (0..count).map(|i| format!("c_{i}")).collect();
+    let text = (names.iter().enumerate()).fold(law.letters.clone(), |text, (i, name)| {
+        text.replace(&format!("{{{i}}}"), &format!("({name})"))
+    });
+    let text = equation(&text);
+    let unreadable = || {
+        let message = format!("The law {} cannot be read.", law.letters);
+        Error::new(ErrorKind::Internal, message)
+    };
+    let reading = notation::read(&text, notation_of(&text)).map_err(|_| unreadable())?;
+    let inputs: Vec<&str> = (["x", "y"].into_iter())
+        .chain(names.iter().map(String::as_str))
+        .collect();
+    let tape = Tape::try_compile(&reading.implicit(), &inputs).map_err(|_| unreadable())?;
+
+    // How the deviations change if a constant changes by its own size.
+    let mut place = [&[0.0, 0.0], &law.constants[..]].concat();
+    let mut products = vec![vec![0.0; count]; count];
+    for (row, x) in pairs.x.iter().enumerate() {
+        place[0] = *x;
+        let weight = pairs.sigma.map_or(1.0, |sigma| 1.0 / sigma[row]);
+        let slopes: Vec<f64> = (0..count)
+            .map(|i| weight * law.constants[i] * tape.eval_dual(&place, i + 2).der)
+            .collect();
+        for (i, line) in products.iter_mut().enumerate() {
+            (line.iter_mut().zip(&slopes)).for_each(|(sum, s)| *sum += slopes[i] * s);
+        }
+    }
+    let sizes: Vec<f64> = (0..count).map(|i| products[i][i].sqrt()).collect();
+    let used: Vec<usize> = (0..count)
+        .filter(|i| sizes[*i] > 0.0 && sizes[*i].is_finite())
+        .collect();
+    let free = pairs.x.len().saturating_sub(count).max(1) as f64;
+    let scatter = (law.residuals.iter().map(|r| r * r).sum::<f64>() / free).sqrt();
+    // Given uncertainties are at least as large as they say.
+    let scatter = if pairs.sigma.is_some() {
+        scatter.max(1.0)
+    } else {
+        scatter
+    };
+    Ok(used.iter().any(|i| {
+        let others: Vec<usize> = used.iter().copied().filter(|j| j != i).collect();
+        let cosine = |a: usize, b: usize| products[a][b] / (sizes[a] * sizes[b]);
+        let alone = left_over(*i, &others, &cosine).sqrt().max(1e-9);
+        1.0 / alone > LOOSE_FACTOR && scatter / (sizes[*i] * alone) > LOOSE_SHARE
+    }))
+}
+
+/// Square of the part of a unit vector that the `others` cannot make up, from the cosines between all of them.
+fn left_over(one: usize, others: &[usize], cosine: &dyn Fn(usize, usize) -> f64) -> f64 {
+    // The vectors are made orthogonal one after the other; `known` has their cosines with the new directions.
+    let mut known: Vec<(Vec<f64>, f64)> = Vec::new();
+    for vector in others.iter().chain([&one]) {
+        let mut parts: Vec<f64> = Vec::new();
+        for (k, direction) in others[..known.len()].iter().enumerate() {
+            let (theirs, length) = &known[k];
+            let shared: f64 = theirs.iter().zip(&parts).map(|(a, b)| a * b).sum();
+            // What is left of it was rounding.
+            let part = if *length > 1e-7 {
+                (cosine(*vector, *direction) - shared) / length
+            } else {
+                0.0
+            };
+            parts.push(part);
+        }
+        let rest = (1.0 - parts.iter().map(|p| p * p).sum::<f64>()).max(0.0);
+        known.push((parts, rest.sqrt()));
+    }
+    known.last().map_or(1.0, |(_, length)| length * length)
+}
+
 fn equation(law: &str) -> String {
     format!("y = {law}")
 }
@@ -221,6 +313,7 @@ impl Found {
                 ("score", number(law.score)),
                 // The list is in the order of the score, and `close` counts from its start.
                 ("close", (i < f.close as usize).to_string()),
+                ("loose", self.loose[i].to_string()),
             ])
         };
         let suspect = f.suspect.as_ref().zip(self.suspect_tree.as_ref());

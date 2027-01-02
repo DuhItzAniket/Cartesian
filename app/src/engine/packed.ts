@@ -13,7 +13,7 @@ import {
   type TileBounds,
 } from "./types.ts";
 
-const LAYOUT = 0x4350_0006;
+const LAYOUT = 0x4350_0007;
 const REQUEST_HEAD = 64;
 const PLOT_HEAD = 96;
 const SIGN_TEST_HEAD = 24;

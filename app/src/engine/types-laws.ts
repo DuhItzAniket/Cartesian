@@ -31,6 +31,8 @@ export interface Law {
   readonly score: number;
   /** The data do not separate it from the first one. */
   readonly close: boolean;
+  /** The data do not fix all of its constants: some can take very different values together, and it stays as good. */
+  readonly loose: boolean;
 }
 
 export type LawSign =

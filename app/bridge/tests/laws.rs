@@ -75,8 +75,8 @@ fn an_answer_holds_what_the_page_shows() {
         "\"text\":\"y = 1406.9/x\",\"equation\":\"y = 1406.90",
         "\"letters\":\"y = {0}/x\",\"constants\":[1406.90",
         "\"chiSquared\":null,",
-        "\"close\":true}",
-        "\"close\":false}",
+        "\"close\":true,\"loose\":false}",
+        "\"close\":false,\"loose\":",
         "\"suspect\":null}",
     ] {
         assert!(text.contains(part), "{part} is missing in {text}");
@@ -158,6 +158,54 @@ fn what_is_drawn_is_what_was_fitted() {
         }
     }
     assert!(structures.len() > 800, "{} structures", structures.len());
+}
+
+/// 11000 e^(-0.45|x|) sin(0.0003 x) is 3.6 x e^(-0.45|x|): the data know the product of two constants and neither of
+/// them. The law is in the list for a tanh, and a reader must not take its six digits for knowledge.
+#[test]
+fn constants_that_the_data_do_not_fix_are_named() {
+    // Numbers between -1 and 1 that follow no pattern of the laws.
+    let noise = |i: usize| 2.0 * (0.618033988749895 * (i * i + 3) as f64).fract() - 1.0;
+    let found = |f: &dyn Fn(f64) -> f64, from: f64, to: f64, n: usize, error: f64| {
+        let x: Vec<f64> = (0..n)
+            .map(|i| from + (to - from) * i as f64 / (n - 1) as f64)
+            .collect();
+        let y = x
+            .iter()
+            .enumerate()
+            .map(|(i, x)| f(*x) + 1.7 * error * noise(i))
+            .collect();
+        search(
+            &stored::pack(&[x, y, vec![error; n]], 0),
+            &|| false,
+            &|_| {},
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let tanh = found(&|x| 3.0 * x.tanh(), -3.0, 3.0, 40, 0.12);
+    let of = |found: &laws::Found| -> Vec<(String, bool)> {
+        (found.found.laws.iter().map(|l| l.shown.clone()))
+            .zip(found.loose.iter().copied())
+            .collect()
+    };
+    let list = of(&tanh);
+    let product = list
+        .iter()
+        .find(|(law, _)| law.contains("exp(") && law.contains("sin(0.00"));
+    assert!(product.is_some_and(|(_, loose)| *loose), "{list:?}");
+    // Ordinary laws are fixed, also with few points and much noise.
+    for (f, n) in [
+        (
+            &(|x: f64| 5.0 * (-0.7 * x).exp() + 2.0) as &dyn Fn(f64) -> f64,
+            20,
+        ),
+        (&|x: f64| 2.0 * x + 1.0, 12),
+        (&|x: f64| 2.0 * (1.7 * x + 0.5).sin() + 1.0, 30),
+    ] {
+        let list = of(&found(f, 0.0, 8.0, n, 0.1));
+        assert!(!list[0].1, "{list:?}");
+    }
 }
 
 #[test]

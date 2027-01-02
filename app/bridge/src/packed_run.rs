@@ -19,14 +19,15 @@
 //!   bound, 5 no value, 6 out of memory, 7 beyond the largest number), phase (0 looks for the end, 1 runs, 2 compares, 3 done), warnings of
 //!   the run and of the finer one (bits of `CartesianSimWarning`), rows computed, first row here, rows here,
 //!   numbers per row, number of facts, flags (1 done, 2 measured, 4 library functions, 8 the last row lies off
-//!   the raster, 16 the finer run was left out because it would take too long, 32 implicit method), failed state plus 1 or 0, and
-//!   three zeros.
-//! - 10 numbers, NaN while unknown: share, time, last step, limit of the step (infinity for equations), time
+//!   the raster, 16 the finer run was left out because it would take too long, 32 implicit method, 64 the line between the rows is not the
+//!   solution), failed state plus 1 or 0, and three zeros.
+//! - 12 numbers, NaN while unknown: share, time, last step, limit of the step (infinity for equations), time
 //!   of the finer run, time of the end, the same of the finer run, time up to which both agree, largest
-//!   difference as a share of the range of its state, distance of the rows.
+//!   difference as a share of the range of its state, distance of the rows, largest distance of the solution from
+//!   the line that joins them as a share of a range or of the length, and its time.
 //! - 8 words of 64 bits: steps, rejected steps, evaluations, steps at the limit; the same of the finer run.
-//! - For every state and quantity 8 numbers: lowest, highest, first and last value, largest change from the
-//!   first and its time, largest difference to the finer run and its time.
+//! - For every state and quantity 9 numbers: lowest, highest, first and last value, largest change from the
+//!   first and its time, largest difference to the finer run and its time, first time without a value.
 //! - The rows: time, states, quantities, and perhaps the rates of these.
 //!
 //! **23, close:** 23 and the run. The answer has no content, also for a run that is closed already.
@@ -276,9 +277,10 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
         | (run.uses_library_functions() as u32) << 2
         | (run.off_raster as u32) << 3
         | (run.is_left_out() as u32) << 4
-        | ((run.method() == Method::Implicit) as u32) << 5;
+        | ((run.method() == Method::Implicit) as u32) << 5
+        | (!run.is_followed() as u32) << 6;
 
-    let mut out = buffer(208 + 64 * facts.len() + 8 * rows.len())?;
+    let mut out = buffer(224 + 72 * facts.len() + 8 * rows.len())?;
     put_words(&mut out, &[LAYOUT, 0, ended as u32, run.phase() as u32]);
     put_words(&mut out, &[own.warnings, finer.warnings]);
     let counts = [computed, first, rows.len() / width, width, facts.len()];
@@ -299,6 +301,8 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
             run.agrees_until(),
             run.largest_share(),
             run.interval,
+            run.gap().0,
+            run.gap().1,
         ],
     );
     for Counts {
@@ -316,7 +320,7 @@ fn encode_part(run: &Run, first: u32, most: u32) -> Result<Vec<u8>, Error> {
     for f in facts {
         put_numbers(&mut out, &[f.low, f.high, f.first, f.last]);
         put_numbers(&mut out, &[f.change, f.change_at]);
-        put_numbers(&mut out, &[f.difference, f.difference_at]);
+        put_numbers(&mut out, &[f.difference, f.difference_at, f.missing_at]);
     }
     put_numbers(&mut out, rows);
     Ok(out)

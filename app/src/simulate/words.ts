@@ -10,20 +10,26 @@ export const warningWords: Readonly<Record<RunWarning, { readonly word: string; 
   slow: { word: "Slow", more: "More than ten million steps are left at the present pace." },
 };
 
+/** The rate of an unknown: x′ for x, and x″ for x′. */
+const rateOf = (state: string) => `${state}\u2032`.replace("\u2032\u2032", "\u2033");
+
 /**
- * How a run ended, or null if it reached its end. "Near" and "found" are deliberate: the engine gives a diagnosis and no
- * proof. `time` and `state` are printed by the caller.
+ * How a run ended, for the line and as a sentence, or null if it reached its end. "Near" and "found" are deliberate: the
+ * engine gives a diagnosis and no proof. `time` and `state` are printed by the caller.
  */
-export function endWords({ ended, failed }: Pick<RunPart, "ended" | "failed">, time: string, state: (index: number) => string): string | null {
+export function endWords({ ended, failed }: Pick<RunPart, "ended" | "failed">, time: string, state: (index: number) => string): { readonly short: string; readonly whole: string } | null {
   const name = failed === null ? "The solution" : state(failed);
-  const words: Record<RunEnd, string | null> = {
+  // The unknown has a value there, and the run ends because its right side has none.
+  const rate = failed === null ? "A right side" : rateOf(name);
+  const words: Record<RunEnd, readonly [string, string] | null> = {
     finished: null,
-    condition: `Stops at ${time}`,
-    "step-too-small": `No solution found beyond ${time}`,
-    "blow-up": `${name} grows without bound near ${time}`,
-    undefined: `${name} has no value at ${time}`,
-    "out-of-memory": "Not enough memory",
-    overflow: `${name} is too large for the numbers of a computer from ${time}`,
+    condition: [`ends at ${time}`, `A condition ends the run at ${time}`],
+    "step-too-small": [`no solution found beyond ${time}`, `No solution found beyond ${time}`],
+    "blow-up": [`unbounded near ${time}`, `${name} grows without bound near ${time}`],
+    undefined: [`${rate} has no value at ${time}`, `${rate} has no value at ${time}`],
+    "out-of-memory": ["not enough memory", "Not enough memory"],
+    overflow: [`too large from ${time}`, `${name} is too large for the numbers of a computer from ${time}`],
   };
-  return ended && words[ended];
+  const said = ended && words[ended];
+  return said && { short: said[0], whole: said[1] };
 }

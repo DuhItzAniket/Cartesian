@@ -28,7 +28,7 @@ export function lineOf(node: FormulaNode): string {
       return /^\d+$/.test(exponent) ? base + [...exponent].map((d) => raised[d]).join("") : `${base}^${grouped(node[2])}`;
     }
     case "root":
-      return node[1] ? `root_${lineOf(node[1])}(${lineOf(node[2])})` : `√(${lineOf(node[2])})`;
+      return `${rootSign(node[1])}(${lineOf(node[2])})`;
     case "brackets":
       return `(${lineOf(node[1])})`;
     case "bars":
@@ -86,10 +86,18 @@ export function isHigh(node: FormulaNode): boolean {
   return node.some((part) => Array.isArray(part) && isHigh(part as unknown as FormulaNode));
 }
 
+function rootSign(index: FormulaNode | null): string {
+  const n = index ? lineOf(index) : "";
+  if (n === "3") return "∛";
+  return /^\d*$/.test(n) ? `${[...n].map((d) => raised[d]).join("")}√` : `root_${n}`;
+}
+
 /** Words such as `sin` or names with an index need a space after the factor before them. */
 function spaced(parts: readonly FormulaNode[], i: number): string {
   const text = lineOf(parts[i]);
   const before = parts[i - 1];
+  // A minus behind a relation belongs to what follows, as at the start.
+  if (parts[i][0] === "sign" && before?.[0] === "sign" && before[1] !== ",") return parts[i][1] as string;
   if (!before || before[0] !== "times" || before[1]) return text;
   const left = parts[i - 2];
   const apart = left && (left[0] === "fraction" || (left[0] === "name" && left[2] !== null) || left[0] === "power");

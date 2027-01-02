@@ -280,18 +280,20 @@ interface OfRun {
   readonly system: Pick<System, "states" | "quantities" | "from" | "independent">;
   /** A value still moves, so this run is not compared. */
   readonly moving: boolean;
+  /** Somebody has stopped the work on it. */
+  readonly halted?: boolean;
 }
 
 /** A run of a system. It is compared with a finer run and never called Enclosed. */
-export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
-  const { evidence, done, ended, endedAt, warnings, finerWarnings, agreesUntil, comparisonLeftOut } = part;
+export function runClaim(part: RunPart, { system, moving, halted = false }: OfRun): Claim {
+  const { evidence, done, ended, endedAt, warnings, finerWarnings, agreesUntil, comparisonLeftOut, followed } = part;
   const t = system.independent;
   const names = [...system.states, ...system.quantities].map((s) => lineOf(s.tree));
   const rest: string[] = [];
   const sentences: string[] = [];
 
   const end = endWords(part, endedAt === null ? "the end" : `${t} = ${number(endedAt, 4)}`, (i) => names[i]);
-  if (end) rest.push(part.failed === null ? end.charAt(0).toLowerCase() + end.slice(1) : end);
+  if (end) rest.push(end.short);
   // The end that somebody asked for with a condition is no fault.
   const broken = end !== null && ended !== "condition";
   /** Both agree to the end, and yet it is no measurement. */
@@ -299,35 +301,45 @@ export function runClaim(part: RunPart, { system, moving }: OfRun): Claim {
   // The second one is no better than the first.
   const weak = whole && !isFiner(part);
   const warned = [...new Set([...warnings, ...finerWarnings])].map((w) => warningWords[w]);
+  const missing = part.facts.flatMap(({ missingAt }, i) => (missingAt === null ? [] : [`${names[i]} has no value at ${t} = ${number(missingAt, 4)}`]));
+  const differences = part.facts.map((f) => f.difference ?? 0);
+  const largest = Math.max(0, ...differences);
+  const difference = `Largest difference at the rows to a run with a hundredth of the tolerance: ${atMost(largest)}${largest > 0 ? `, in ${names[differences.indexOf(largest)]}` : ""}.`;
 
+  if (!followed) {
+    rest.push("rows too far apart");
+    sentences.push(`The line joins the rows and is not the solution: between them the solution is up to ${number(100 * part.gap!, 2)} % of the range away from it, near ${t} = ${number(part.gapAt!, 3)}. Take more rows or an earlier end.`);
+  }
   if (evidence === "Measured") {
-    const differences = part.facts.map((f) => f.difference ?? 0);
-    const largest = Math.max(0, ...differences);
-    if (!broken) rest.push(`max \u0394 ${atMost(largest)}`);
-    sentences.push(
-      `The largest difference to a finer run is ${atMost(largest)}${largest > 0 ? `, in ${names[differences.indexOf(largest)]}` : ""}.`,
-      "A second run with a hundredth of the tolerance agrees. The difference is no bound of the error: both runs can miss something shorter than a step.",
-    );
+    rest.push(`max \u0394 ${atMost(largest)}`);
+    sentences.push(difference, "No bound of the error: both runs can miss something shorter than a step, or lose the same digits by rounding.");
   } else if (!done) {
-    sentences.push(part.phase === "comparing" ? "The run is being compared with a finer one." : "The run is not finished.");
+    const comparing = part.phase === "comparing";
+    if (!halted) sentences.push(comparing ? "The run is being compared with a finer one." : "The run is not finished.");
+    else {
+      rest.push(comparing ? "not compared" : "stopped");
+      sentences.push(comparing ? "The comparison with a finer run was stopped. Nothing is known about the error." : part.phase === "locating" ? "The run was stopped." : `The run was stopped at ${t} = ${number(part.time, 4)}.`);
+    }
   } else if (comparisonLeftOut) {
     if (!broken) rest.push("not compared");
     sentences.push("The comparison with a finer run would take very long and was not started. Nothing is known about the error.");
   } else if (weak) {
     rest.push("finer run hardly finer");
     sentences.push("The finer run agrees, but it took hardly more steps. The error can be much larger than the difference.");
-  } else if (whole && warned.length > 0) {
-    if (!broken) rest.push("both runs agree");
-    sentences.push("Both runs agree to the end. Beside the warning their difference is no measure of the error.");
+  } else if (whole && (!followed || missing.length > 0 || warned.length > 0)) {
+    if (warned.length > 0 && followed && missing.length === 0) rest.push("both runs agree");
+    sentences.push(warned.length > 0 ? "Both runs agree to the end. Beside the warning their difference is no measure of the error." : `Both runs agree to the end. ${difference}`);
   } else if (agreesUntil !== null) {
     if (!broken) rest.push(`agrees to ${t} ${notAfter(agreesUntil, system.from)}`);
     sentences.push(`No second run confirms this one all the way. Both agree until ${t} = ${notAfter(agreesUntil, system.from)}; the line is dashed from there on.`);
   } else if (!moving) sentences.push("No second run confirms this one.");
 
+  rest.push(...missing.slice(0, 1));
+  if (missing.length > 0) sentences.push(`${missing.join(", ")}.`);
   rest.push(...warned.map((w) => w.word.toLowerCase()));
   sentences.push(...warned.map((w) => `${w.word}. ${w.more}`));
-  if (end) sentences.unshift(`${end}.`);
-  const sign = broken || weak || warned.length > 0 ? "warning" : evidence === "Measured" ? "measured" : "preview";
+  if (end) sentences.unshift(`${end.whole}.`);
+  const sign = broken || weak || !followed || warned.length > 0 ? "warning" : evidence === "Measured" ? "measured" : "preview";
   const again = done && comparisonLeftOut ? ({ action: { kind: "compare", label: "Compare" } } as const) : {};
   return claim(sign, evidence, rest, sentences, again);
 }
@@ -339,8 +351,9 @@ const LITTLE = 0.9;
 /** What a law lacks is said of every law and not only of the first one, which is the one that `signs` is about. */
 const isPoor = (law: Law) => law.structure !== "C" && law.explained < LITTLE;
 
-/** "R² 0.9996": rounded down, and 1 only if it is 1. Not a probability that the law is right. */
+/** "R² 0.9996": rounded down, 1 only if it is 1, and 0 up to rounding. Not a probability that the law is right. */
 export function shareOf({ explained }: Pick<Law, "explained">): string {
+  if (Math.abs(explained) < 1e-9) return "R\u00b2 0";
   const down = Math.floor(explained * 1e4) / 1e4;
   return `R\u00b2 ${explained === 1 ? "1" : Math.abs(down) < 100 ? down.toFixed(4).replace("-", "\u2212") : number(down, 3)}`;
 }
@@ -350,7 +363,7 @@ type Found = Extract<LawsResult, { outcome: "law" | "constant" }>;
 /** The sign of a law in its row. Without uncertainties even noise can come back as a law, so most laws carry a warning. */
 export function lawSign(law: Law, { signs }: Pick<Found, "signs">): "warning" | "measured" {
   const grave: readonly LawSign[] = ["no-uncertainty", "not-separated", "few-points", "suspect-point"];
-  return isPoor(law) || grave.some((s) => signs.includes(s)) ? "warning" : "measured";
+  return isPoor(law) || law.loose || grave.some((s) => signs.includes(s)) ? "warning" : "measured";
 }
 
 /** The chosen law, by its place in the list, or that there is none. `closest`: the laws that do not describe the data are shown. */
@@ -366,18 +379,23 @@ export function lawsClaim(result: LawsResult, index: number, closest = false): C
   const points = settings.columns[0].length;
   const constant = law.structure === "C";
   const rest = [
-    ...(constant ? ["no dependence on x"] : []),
+    ...(constant ? ["no clear dependence on x"] : []),
     `rms ${number(law.deviation, 3)}`,
     weighted ? `\u03c7\u00b2/\u03bd ${number(law.chiSquared!, 3)}` : "\u03c3 unknown",
     ...(isPoor(law) ? [`little explained: ${shareOf(law)}`] : []),
     ...(signs.includes("not-separated") ? [`${close.atLeast ? "\u2265 " : ""}${close.count} laws alike`] : []),
+    ...(law.loose ? ["constants not fixed"] : []),
     ...(signs.includes("few-points") ? ["few points"] : []),
-    ...(suspect ? [`check point ${suspect.index + 1}`] : []),
+    ...(suspect ? [`point ${suspect.index + 1} far off`] : []),
     ...(index > 0 && !law.close ? ["another law fits better"] : []),
   ];
-  return claim(lawSign(law, result), "Measured", rest, [
+  const sign = lawSign(law, result);
+  // Nothing else in the line would say that the form is not known.
+  if (sign === "measured" && !constant) rest.push("other forms can fit");
+  return claim(sign, "Measured", rest, [
     ...notice,
-    `The deviation at the ${count(points, "point")} is ${number(law.deviation, 3)}, a root mean square${weighted ? " weighted with the uncertainties" : ""}. Between the points nothing was measured.`,
+    `The deviation at the ${count(points, "point")} is ${number(law.deviation, 3)}, a root mean square${weighted ? " weighted with the uncertainties" : ""}. Between the points nothing was measured. Another form, also one outside the list, can fit as well.`,
+    ...(law.loose ? ["The data do not fix its constants: some can take very different values together, and it fits as well."] : []),
     ...(weighted ? [] : ["The points have no uncertainties. Nothing tells whether the deviations are too large for the law, so a wrong one can pass."]),
   ]);
 }

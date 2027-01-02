@@ -82,7 +82,7 @@ use crate::{
 };
 
 /// First word of every packed answer. It changes with the layout.
-pub const LAYOUT: u32 = 0x4350_0006;
+pub const LAYOUT: u32 = 0x4350_0007;
 
 const HEAD: usize = 64;
 /// The same with a plane of space behind the view.

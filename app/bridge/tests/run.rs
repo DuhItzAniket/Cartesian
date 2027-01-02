@@ -69,6 +69,7 @@ fn everything(run: &Run) -> String {
         run.finer_counts(),
         run.agrees_until(),
         run.largest_share(),
+        run.gap(),
     );
     format!(
         "{:?} {:?} {} {facts:?} {bits:?}",
@@ -119,7 +120,8 @@ fn a_harmonic_oscillator_is_measured() {
     assert!(run.finer_counts().steps >= 5000);
     let facts = run.facts()[0];
     near(facts.low, -1.0, 1e-5);
-    near(facts.change_at, std::f64::consts::PI, 0.01);
+    // At one of the three places where the distance from the first value is 2.
+    near(facts.change_at % TAU, std::f64::consts::PI, 0.01);
     assert_eq!(
         (facts.high, facts.first, facts.last),
         (1.0, 1.0, last(&run)[1])
@@ -603,9 +605,77 @@ fn the_finer_run_is_finer_however_short_the_longest_step_is() {
         let error = error(&run, |t| [(100.0 * t).cos(), -100.0 * (100.0 * t).sin()]);
         let difference = run.facts().iter().map(|f| f.difference).fold(0.0, f64::max);
         assert!(
-            run.is_measured() && error < 1.1 * difference,
+            run.agrees_until() == 20.0 && error < 1.1 * difference,
             "{longest}: {error:e} and {difference:e}"
         );
+        // 40 rows for 318 periods: the rows are right, and the line between them is not the solution.
+        assert!(!run.is_followed() && !run.is_measured(), "{longest}");
+    }
+}
+
+/// The rows of a motion that is faster than they are look like a slow one. Both runs agree at every row, and the line
+/// between the rows is another curve.
+#[test]
+fn a_run_that_is_faster_than_its_rows_is_not_measured() {
+    let fast = |f: f64| format!("x'' = -({:?})^2 x; x(0) = 1; x'(0) = 0", TAU * f);
+    let filter = "v' = (cos(2π f t) - v)/(r c); v(0) = 0";
+    let filtered = [("f", 100.0), ("r", 1000.0), ("c", 1e-5)];
+    let ellipse = "x' = y; y' = -x; x(0) = 1; y(0) = 0";
+    let pole = "x'' = -x; x(0) = 1; x'(0) = 0; q = 1/x";
+    let orbit = "x'' = -x/r^3; y'' = -y/r^3; r = sqrt(x^2 + y^2); x(0) = 0.01; y(0) = 0; x'(0) = 0; y'(0) = 14.106735979665885";
+    let with = |rows: u32, request: RunRequest<'static>| RunRequest { rows, ..request };
+    let (a, b, c) = (fast(101.0), fast(99.9), fast(35.0));
+    let request = |text: &str| -> Run { done(&ask(text, &[], 20.0)) };
+    let runs = [
+        ("101 Hz", request(&a), 0.9),
+        ("99.9 Hz", request(&b), 0.9),
+        ("35 Hz", request(&c), 0.05),
+        ("filter", done(&ask(filter, &filtered, 20.0)), 0.4),
+        ("10 rows", done(&with(10, ask(ellipse, &[], 20.0))), 0.1),
+        (
+            "4 rows",
+            done(&with(4, ask("x' = -x; x(0) = 1", &[], 20.0))),
+            0.1,
+        ),
+        ("pole", request(pole), 0.01),
+        ("orbit", done(&with(3, ask(orbit, &[], 20.0))), 0.1),
+    ];
+    for (name, run, least) in &runs {
+        let (gap, at) = run.gap();
+        println!("{name}: {gap:?} at {at}, {:?}", run.facts()[0]);
+        assert!(!run.is_followed() && !run.is_measured(), "{name}");
+        assert!(gap > *least && (0.0..=20.0).contains(&at), "{name}: {gap}");
+        assert_eq!(run.ended(), Ended::Finished);
+    }
+    // Lowest and highest value are those of the solution: cos(ω t), and sin of the filter with its amplitude 0.157.
+    for (_, run, _) in &runs[..3] {
+        let x = run.facts()[0];
+        near(x.low, -1.0, 0.01);
+        near(x.high, 1.0, 0.01);
+    }
+    near(runs[3].1.facts()[0].low, -0.157, 0.02);
+    // With enough rows for its periods the same motion is measured.
+    for (f, end) in [(101.0, 1.0), (35.0, 2.0)] {
+        let run = done(&ask(&fast(f), &[], end));
+        assert!(run.is_measured(), "{f}: {:?}", run.gap());
+    }
+}
+
+/// Without a comparison the run itself tells it, however its end is reached.
+#[test]
+fn a_run_without_a_finer_one_knows_its_rows_too() {
+    let text = "x'' = -400000 x; x(0) = 1; x'(0) = 0";
+    for system in [text.to_string(), format!("{text}; t <= 4")] {
+        let run = done(&RunRequest {
+            compare: false,
+            ..ask(&system, &[], 5.0)
+        });
+        assert!(!run.is_followed() && run.gap().0 > 0.05, "{:?}", run.gap());
+    }
+    // A solution that leaves every scale and one that jumps within a row follow their lines.
+    for text in ["y' = y^2; y(0) = 1", "x' = 1000(1 - x^2); x(0) = -0.5"] {
+        let run = done(&ask(text, &[], 2.0));
+        assert!(run.is_followed(), "{text}: {:?}", run.gap());
     }
 }
 
@@ -764,6 +834,11 @@ fn a_quantity_without_a_value_is_no_measured_result() {
     assert!(x.difference < 1e-9 && !run.is_measured() && run.agrees_until() == 2.0);
     assert!(q.first == f64::INFINITY && (q.low - 0.5).abs() < 1e-9 && q.change.is_nan());
     assert!(s.first.is_nan() && s.low < 0.05 && (s.high - 1.0).abs() < 1e-9 && s.change.is_nan());
+    assert!(x.missing_at.is_nan() && q.missing_at == 0.0 && s.missing_at == 0.0);
+    // The first time without a value is known, also if it lies between two rows.
+    let run = done(&ask("x' = -1; x(0) = 1; l = ln x", &[], 3.0));
+    near(run.facts()[1].missing_at, 1.0, 0.002);
+    assert!(!run.is_measured() && run.agrees_until() == 3.0);
 }
 
 // Behaviour --------------------------------------------------------------------------------------------------
@@ -1360,11 +1435,11 @@ fn a_run_through_packed_requests() {
     let (mut table, mut parts) = (Vec::new(), 0);
     let end = loop {
         let part = answer(&more(run, (table.len() / 15) as u32, 700, 20));
-        assert_eq!(part.len(), 208 + 64 * 7 + 8 * 15 * word(&part, 8) as usize);
+        assert_eq!(part.len(), 224 + 72 * 7 + 8 * 15 * word(&part, 8) as usize);
         assert!(word(&part, 8) <= 700);
         assert_eq!(word(&part, 7) as usize, table.len() / 15);
         table
-            .extend((0..15 * word(&part, 8) as usize).map(|i| number(&part, 208 + 64 * 7 + 8 * i)));
+            .extend((0..15 * word(&part, 8) as usize).map(|i| number(&part, 224 + 72 * 7 + 8 * i)));
         parts += 1;
         if word(&part, 11) & 1 != 0 && word(&part, 6) as usize == table.len() / 15 {
             break part;
@@ -1384,7 +1459,7 @@ fn a_run_through_packed_requests() {
     assert_eq!(number(&end, 64 + 64), direct.largest_share());
     let counts = |at: usize| u64::from_le_bytes(end[at..at + 8].try_into().unwrap());
     assert_eq!(
-        [counts(144), counts(160), counts(176)],
+        [counts(160), counts(176), counts(192)],
         [
             direct.counts().steps,
             direct.counts().evaluations,
@@ -1394,14 +1469,14 @@ fn a_run_through_packed_requests() {
     let energy = direct.facts()[5];
     assert_eq!(
         (
-            number(&end, 208 + 64 * 5 + 32),
-            number(&end, 208 + 64 * 5 + 48)
+            number(&end, 224 + 72 * 5 + 32),
+            number(&end, 224 + 72 * 5 + 48)
         ),
         (energy.change, energy.difference)
     );
     // Rows can be read again, and beyond the end there are none.
     assert_eq!(word(&answer(&more(run, 5000, 0, 0)), 8), 0);
-    assert_eq!(number(&answer(&more(run, 100, 1, 0)), 208 + 64 * 7), 1.0);
+    assert_eq!(number(&answer(&more(run, 100, 1, 0)), 224 + 72 * 7), 1.0);
 
     let saved = answer(&words(&[25, run]));
     assert_eq!(word(&saved, 2) as usize, saved.len() - 16);
@@ -1447,7 +1522,7 @@ fn a_withdrawn_request_loses_nothing() {
     .unwrap();
     assert!(reported.borrow().is_sorted());
     let rows: Vec<f64> = (0..word(&whole, 8) as usize * 4)
-        .map(|i| number(&whole, 208 + 64 * 3 + 8 * i))
+        .map(|i| number(&whole, 224 + 72 * 3 + 8 * i))
         .collect();
     assert!(rows == done(&request).rows());
     answer(&words(&[23, run]));

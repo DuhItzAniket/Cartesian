@@ -16,7 +16,8 @@ import {
 } from "./types.ts";
 
 const OPENED_HEAD = 96;
-const PART_HEAD = 208;
+const PART_HEAD = 224;
+const FACTS = 72;
 /** As in bridge/src/system.rs and bridge/src/run.rs, where the limits are enforced. The checks here only save the transport. */
 const MOST_TEXT = 16_000;
 const MOST_SAVED = 3_000_000;
@@ -44,16 +45,16 @@ export const moreCall = (run: number, from: number, budget: number): Call<RunPar
   unpack(answer, { engineVersion, place, engineMilliseconds }) {
     const read = new Reader(answer);
     const [, , end, phase, ownWarnings, finerWarnings, rowsComputed, firstRow, rowCount, width, factCount, flags, failed] = read.words(16);
-    if (answer.length !== PART_HEAD + 64 * factCount + 8 * width * rowCount) throw incomplete();
-    const [share, time, step, , finerTime, endedAt, finerEndedAt, agreesUntil, largestShare, interval] = read.numbers(10);
+    if (answer.length !== PART_HEAD + FACTS * factCount + 8 * width * rowCount) throw incomplete();
+    const [share, time, step, , finerTime, endedAt, finerEndedAt, agreesUntil, largestShare, interval, gap, gapAt] = read.numbers(12);
     const counts = (): RunCounts => {
       const [steps, rejected, evaluations, limitedSteps] = read.integers(4);
       return { steps, rejected, evaluations, limitedSteps };
     };
     const [own, finer] = [counts(), counts()];
     const facts = Array.from({ length: factCount }, (): ColumnFacts => {
-      const [low, high, first, last, change, changeAt, difference, differenceAt] = read.numbers(8);
-      return { low, high, first, last, change, changeAt, difference: known(difference), differenceAt: known(differenceAt) };
+      const [low, high, first, last, change, changeAt, difference, differenceAt, missingAt] = read.numbers(9);
+      return { low, high, first, last, change, changeAt, difference: known(difference), differenceAt: known(differenceAt), missingAt: known(missingAt) };
     });
     return {
       evidence: flags & 2 ? "Measured" : "Preview",
@@ -77,6 +78,9 @@ export const moreCall = (run: number, from: number, budget: number): Call<RunPar
       comparisonLeftOut: (flags & 16) !== 0,
       interval: known(interval),
       offRaster: (flags & 8) !== 0,
+      followed: (flags & 64) === 0,
+      gap: known(gap),
+      gapAt: known(gapAt),
       failed: failed > 0 ? failed - 1 : null,
       counts: own,
       finerCounts: finer,

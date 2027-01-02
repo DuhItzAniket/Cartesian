@@ -70,12 +70,15 @@
     const lines = system.statements.map((s) => lineOf(s.tree)).join("; ");
     const values = system.parameters.map((name, i) => `${lineOf(system.letters[i])} = ${number(run.request.parameters?.[name] ?? Number.NaN, 15)}`);
     const { part, opened } = run;
+    // The time of the last row, which is not the end if the run was stopped or still goes on.
+    const last = path && path.count > 0 ? path.rows[(path.count - 1) * path.width] : opened.from;
+    const end = part.endedAt ?? last;
     const { word, sentences } = said.claim;
     return [
       `${lines}${values.length > 0 ? `, with ${values.join(", ")}` : ""}.`,
-      `${axes.upwards.map((c) => lineOf(c.tree)).join(", ")} over ${lineOf(axes.across.tree)}, ${system.independent} from ${number(opened.from)} to ${number(part.endedAt ?? opened.end)}.`,
+      `${axes.upwards.map((c) => lineOf(c.tree)).join(", ")} over ${lineOf(axes.across.tree)}, ${system.independent} from ${number(opened.from)} to ${number(end)}${part.ended === null ? ` of ${number(opened.end)}` : ""}.`,
       `${word}: ${sentences.join(" ")}`,
-      `${part.method}, relative tolerance ${number(entry.tolerance)}, ${count(part.counts.steps, "step")}, engine ${part.engineVersion}.`,
+      `${part.method}, relative tolerance ${number(entry.tolerance)}, ${count(part.counts.steps, "step")}; the line joins ${count(path?.count ?? 0, "row")}. Engine ${part.engineVersion}.`,
     ].join(" ");
   });
   const text = $derived(ownCaption ?? caption);

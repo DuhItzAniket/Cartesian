@@ -5,6 +5,10 @@
 //! hundredth of the tolerance and with shorter steps is compared with it row by row: of at most a 5000th of the
 //! length, and always shorter than the longest step of the run itself. Only a run that agrees with this one is
 //! "Measured". The difference is no bound of the error: both can miss something that is shorter than their steps.
+//!
+//! The page joins the rows by straight lines. Whether the solution follows them is looked at in every step of both
+//! runs and in the middle between two rows. If it does not, the run is a Preview however well its rows
+//! agree: an oscillation that is faster than the rows would be drawn as a slow one.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -41,6 +45,12 @@ const SAME_TIME: f64 = 1e-6;
 const FINER: f64 = 1.5;
 /// A state that changes by less than this share of its size does not move, up to rounding.
 const STILL: f64 = 1e-9;
+/// Largest distance of the solution from the line that joins the rows for which it follows the line, as a share of
+/// the ranges and of the length.
+pub const FOLLOWED: f64 = 0.01;
+/// The engine writes so many times more rows than the run keeps. Between its steps it knows the solution without
+/// more work, and a power of 2 leaves the times of the rows as they are.
+const BETWEEN: u32 = 2;
 /// Rows at which the size of a quantity is looked at, for [`Run::scales`].
 const SAMPLES: usize = 200;
 
@@ -76,7 +86,8 @@ pub enum Phase {
     Done,
 }
 
-/// What is known about a state or a quantity over all rows. NaN where nothing is known.
+/// What is known about a state or a quantity: the differences over all rows, everything else also between them. NaN
+/// where nothing is known.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Facts {
     pub low: f64,
@@ -89,6 +100,8 @@ pub struct Facts {
     /// Largest distance from the finer run, and when.
     pub difference: f64,
     pub difference_at: f64,
+    /// The first time without a value.
+    pub missing_at: f64,
 }
 
 const NOTHING: Facts = Facts {
@@ -100,7 +113,66 @@ const NOTHING: Facts = Facts {
     change_at: f64::NAN,
     difference: f64::NAN,
     difference_at: f64::NAN,
+    missing_at: f64::NAN,
 };
+
+impl Facts {
+    /// Takes a value of the run itself into account.
+    fn see(&mut self, v: f64, time: f64) {
+        // The smaller and the larger of a number and NaN is the number.
+        (self.low, self.high) = (self.low.min(v), self.high.max(v));
+        let change = (v - self.first).abs();
+        if change > self.change {
+            (self.change, self.change_at) = (change, time);
+        }
+        self.miss(v, time);
+    }
+
+    fn miss(&mut self, v: f64, time: f64) {
+        if !v.is_finite() && self.missing_at.is_nan() {
+            self.missing_at = time;
+        }
+    }
+}
+
+/// How far a column goes beyond the values of two rows between them. Steps are not kept, and a run that is not
+/// compared has nothing else to tell that it is faster than its rows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Excursion {
+    /// Lowest and highest value since the last row, and the time of the one that was seen last.
+    low: f64,
+    high: f64,
+    time: f64,
+    /// Over the whole run.
+    most: f64,
+    at: f64,
+}
+
+const NO_EXCURSION: Excursion = Excursion {
+    low: f64::INFINITY,
+    high: f64::NEG_INFINITY,
+    time: f64::NAN,
+    most: 0.0,
+    at: f64::NAN,
+};
+
+impl Excursion {
+    fn see(&mut self, v: f64, time: f64) {
+        if v < self.low || v > self.high {
+            (self.low, self.high) = (self.low.min(v), self.high.max(v));
+            self.time = time;
+        }
+    }
+
+    /// Called at a row. Without a value at one end there is no line.
+    fn close(&mut self, before: f64, now: f64) {
+        let most = (before.min(now) - self.low).max(self.high - before.max(now));
+        if before.is_finite() && now.is_finite() && most > self.most && most.is_finite() {
+            (self.most, self.at) = (most, self.time);
+        }
+        (self.low, self.high) = (f64::INFINITY, f64::NEG_INFINITY);
+    }
+}
 
 /// A function of the time and the states.
 #[derive(Debug, Clone)]
@@ -272,6 +344,8 @@ pub struct Run {
     /// Rows of the engine, time and states, that were not taken yet.
     waiting: Vec<f64>,
     taken: usize,
+    /// Where the last step has ended, if that was not looked at yet. It lies behind the rows that wait.
+    step: Option<Vec<f64>>,
 
     /// How the run itself has ended.
     ended: Ended,
@@ -280,7 +354,12 @@ pub struct Run {
     target: f64,
     table: Vec<f64>,
     facts: Vec<Facts>,
-    /// All quantities have a value in all rows.
+    /// Of every state and quantity.
+    excursions: Vec<Excursion>,
+    /// Largest distance of the solution from the line that joins the rows, and when.
+    gap: f64,
+    gap_at: f64,
+    /// All quantities have a value in all rows, and between them wherever that was looked at.
     finite: bool,
     /// The last row is not at from + k intervals.
     pub(crate) off_raster: bool,
@@ -435,11 +514,15 @@ impl Run {
             stopped: Ended::Not,
             waiting: Vec::new(),
             taken: 0,
+            step: None,
             ended: Ended::Not,
             interval: f64::NAN,
             target: plan.end,
             table: Vec::new(),
             facts: vec![NOTHING; plan.columns()],
+            excursions: vec![NO_EXCURSION; plan.columns()],
+            gap: f64::NAN,
+            gap_at: f64::NAN,
             finite: true,
             off_raster: false,
             to: plan.end,
@@ -475,12 +558,12 @@ impl Run {
     /// Starts the run that writes rows.
     fn begin(&mut self, interval: f64) -> Result<(), Error> {
         let control = Control {
-            interval,
+            interval: interval / f64::from(BETWEEN),
             ..self.plan.control
         };
         self.main = Some(self.plan.simulation(control, self.to)?);
         (self.interval, self.phase, self.stopped) = (interval, Phase::Running, Ended::Not);
-        (self.failing, self.taken) = (f64::NAN, 0);
+        (self.failing, self.taken, self.step) = (f64::NAN, 0, None);
         self.waiting.clear();
         Ok(())
     }
@@ -504,28 +587,52 @@ impl Run {
                 Phase::Comparing => self.finer.as_mut(),
                 _ => self.main.as_mut(),
             };
+            // Every step is looked at, apart from the search for the end, which shows nothing.
+            let steps = match self.phase {
+                Phase::Locating => left / per_step,
+                _ => 1,
+            };
             let simulation = simulation.ok_or_else(|| internal("There is no simulation."))?;
             let before = simulation.progress().evaluations;
-            self.stopped = simulation
-                .run(left / per_step, &mut self.waiting)
-                .map_err(refusal)?;
-            let done = simulation.progress().evaluations - before;
+            self.stopped = simulation.run(steps, &mut self.waiting).map_err(refusal)?;
+            let progress = simulation.progress();
+            let done = progress.evaluations - before;
+            let between = self.interval / f64::from(BETWEEN);
+            // A longer step has rows of the engine in it.
+            if self.phase != Phase::Locating && progress.step.abs() < between {
+                let state = simulation.state().map_err(refusal)?;
+                self.step = Some([&[progress.t], &state[..]].concat());
+            }
             left = left.saturating_sub(done.max(1) * size);
         }
         Ok(self.phase == Phase::Done)
     }
 
-    /// Takes the next row that waits. False if there is none.
+    /// Whether the run keeps the row of this time. The engine writes others between them.
+    fn is_row(&self, time: f64) -> bool {
+        let place = (time - self.plan.from).abs() / (self.interval / f64::from(BETWEEN));
+        self.phase == Phase::Locating || (place.round() as u64).is_multiple_of(BETWEEN.into())
+    }
+
+    /// Takes the next row that waits, or the end of a step. False if there is none.
     fn take_waiting(&mut self) -> Result<bool, Error> {
         let width = self.plan.rates.len() + 1;
         let start = self.taken * width;
         if start >= self.waiting.len() {
             self.waiting.clear();
             self.taken = 0;
-            return Ok(false);
+            let Some(step) = self.step.take() else {
+                return Ok(false);
+            };
+            self.look_between(&step);
+            return Ok(true);
         }
         let row = self.waiting[start..start + width].to_vec();
         self.taken += 1;
+        if !self.is_row(row[0]) {
+            self.look_between(&row);
+            return Ok(true);
+        }
         match self.phase {
             Phase::Comparing => self.compare(&row),
             _ if self.lost => {}
@@ -536,6 +643,64 @@ impl Run {
             _ => self.store(&row)?,
         }
         Ok(true)
+    }
+
+    /// Looks at the solution between two rows. What lies behind a condition that does not hold is not drawn.
+    fn look_between(&mut self, row: &[f64]) {
+        if self.lost || !self.failing.is_nan() {
+            return;
+        }
+        let whole = self.with_quantities(row);
+        self.finite &= whole.iter().all(|v| v.is_finite());
+        if self.phase == Phase::Comparing {
+            return self.follow(&whole);
+        }
+        let columns = self.facts.iter_mut().zip(&mut self.excursions);
+        for ((facts, excursion), v) in columns.zip(&whole[1..]) {
+            facts.see(*v, row[0]);
+            excursion.see(*v, row[0]);
+        }
+    }
+
+    /// Distance of a place of the finer run from the line between the rows of the run on both sides of it. The time
+    /// counts as a share of the length and every column as a share of its scale, so the distance is not smaller in
+    /// any picture of two of them.
+    fn follow(&mut self, place: &[f64]) {
+        let width = self.plan.width();
+        let count = self.table.len() / width;
+        // Where both runs disagree nothing can be said about the line.
+        if self.disagreed || count < 2 || self.compared == 0 {
+            return;
+        }
+        let right = self.compared.min(count - 1);
+        let row = |i: usize| &self.table[i * width..][..place.len()];
+        let (a, b) = (row(right - 1), row(right));
+        let length = (self.last_time() - self.plan.from).abs();
+        let scale = |i: usize| if i == 0 { length } else { self.scales[i - 1] };
+        let parts: Vec<(f64, f64)> = (0..place.len())
+            .map(|i| ((b[i] - a[i]) / scale(i), (place[i] - a[i]) / scale(i)))
+            .filter(|(along, off)| along.is_finite() && off.is_finite())
+            .collect();
+        let sum = |f: &dyn Fn(&(f64, f64)) -> f64| parts.iter().map(f).sum::<f64>();
+        let share =
+            (sum(&|(along, off)| along * off) / sum(&|(along, _)| along * along)).clamp(0.0, 1.0);
+        let gap = (parts.iter()).fold(0.0, |most: f64, (along, off)| {
+            most.max((off - share * along).abs())
+        });
+        if gap > self.gap {
+            (self.gap, self.gap_at) = (gap, place[0]);
+        }
+        for (facts, v) in self.facts.iter_mut().zip(&place[1..]) {
+            facts.miss(*v, place[0]);
+        }
+    }
+
+    /// A row of the engine with the values of the quantities.
+    fn with_quantities(&self, row: &[f64]) -> Vec<f64> {
+        let (inputs, mut whole) = (self.plan.inputs(row), row.to_vec());
+        let quantities = self.plan.quantities.iter();
+        whole.extend(quantities.map(|q| q.tape.eval_scalar(&inputs)));
+        whole
     }
 
     /// Whether all conditions hold in this row. The engine ends a run where a condition falls through 0, but it
@@ -572,23 +737,21 @@ impl Run {
         if self.table.len() / width >= plan.rows as usize + 2 {
             return Err(internal("The run has more rows than it was asked for."));
         }
-        let inputs = plan.inputs(row);
-        let mut whole = row.to_vec();
-        whole.extend(plan.quantities.iter().map(|q| q.tape.eval_scalar(&inputs)));
-        for (facts, v) in self.facts.iter_mut().zip(&whole[1..]) {
+        let mut whole = self.with_quantities(row);
+        for (i, (facts, v)) in self.facts.iter_mut().zip(&whole[1..]).enumerate() {
             if first {
                 let change = if v.is_finite() { 0.0 } else { f64::NAN };
                 (facts.first, facts.change, facts.change_at) = (*v, change, row[0]);
+            } else {
+                let before = self.table[self.table.len() - width + 1 + i];
+                self.excursions[i].close(before, *v);
             }
-            // The smaller and the larger of a number and NaN is the number.
-            (facts.low, facts.high, facts.last) = (facts.low.min(*v), facts.high.max(*v), *v);
-            let change = (v - facts.first).abs();
-            if change > facts.change {
-                (facts.change, facts.change_at) = (change, row[0]);
-            }
+            facts.last = *v;
+            facts.see(*v, row[0]);
         }
         self.finite &= whole.iter().all(|v| v.is_finite());
         if plan.with_rates {
+            let inputs = plan.inputs(row);
             let rates = plan.rates_at(&inputs);
             whole.extend(&rates);
             whole.extend(plan.quantities.iter().map(|q| q.rate(&inputs, &rates)));
@@ -682,6 +845,7 @@ impl Run {
                 self.lost |= how == Ended::Finished && self.to != self.plan.end;
                 if self.lost {
                     (self.ended, self.phase) = (Ended::Event, Phase::Done);
+                    self.measure_line();
                     return Ok(());
                 }
                 // The engine writes no row if it fails at the start.
@@ -732,6 +896,7 @@ impl Run {
         let place = (self.last_time() - self.plan.from).abs() / self.interval;
         self.off_raster = (place - place.round()).abs() > SAME_TIME;
         self.phase = Phase::Done;
+        self.measure_line();
         if !self.plan.compare || !matches!(self.ended, Ended::Finished | Ended::Event) {
             return Ok(());
         }
@@ -745,7 +910,7 @@ impl Run {
         }
         let reached = self.last_time();
         let control = Control {
-            interval: self.interval,
+            interval: self.interval / f64::from(BETWEEN),
             ..self.plan.finer(reached)
         };
         // A run that ends much later does not agree, and its steps are made for the part that is run.
@@ -758,13 +923,24 @@ impl Run {
             _ => self.to,
         };
         self.finer = Some(self.plan.simulation(control, to)?);
-        self.scales = self.scales();
         for facts in &mut self.facts {
             (facts.difference, facts.difference_at) = (0.0, self.plan.from);
         }
         (self.largest_share, self.agrees_until) = (0.0, self.plan.from);
         self.phase = Phase::Comparing;
         Ok(())
+    }
+
+    /// What the run itself knows about the line that joins its rows, as soon as all ranges are known.
+    fn measure_line(&mut self) {
+        self.scales = self.scales();
+        (self.gap, self.gap_at) = (0.0, self.plan.from);
+        for (excursion, scale) in self.excursions.iter().zip(&self.scales) {
+            let gap = excursion.most / scale;
+            if gap > self.gap {
+                (self.gap, self.gap_at) = (gap, excursion.at);
+            }
+        }
     }
 
     /// For a state its range. For a quantity also the change that it makes at least if the states change by their
@@ -814,7 +990,21 @@ impl Run {
             && self.finite
             && self.comparable
             && !self.disagreed
+            && self.is_followed()
             && (main.time() - finer.time()).abs() <= AGREEMENT * length
+    }
+
+    /// Whether the solution follows the line that joins the rows, as far as anybody has looked. Both runs may differ
+    /// by [`Run::largest_share`] at the rows, and that is no fault of the line.
+    pub fn is_followed(&self) -> bool {
+        let differs = self.largest_share.max(0.0).min(AGREEMENT);
+        self.gap.is_nan() || self.gap <= FOLLOWED + differs
+    }
+
+    /// Largest distance of the solution from the line that joins the rows, as a share of the range of a column or of
+    /// the length, and when. NaN before the end of the run.
+    pub fn gap(&self) -> (f64, f64) {
+        (self.gap, self.gap_at)
     }
 
     pub fn phase(&self) -> Phase {
@@ -984,6 +1174,13 @@ impl Run {
                 _ => self.ended,
             };
             let taken = (self.phase > Phase::Running) as u8;
+            let seen = self.facts.iter().zip(&self.excursions).flat_map(|(f, e)| {
+                let facts = [f.low, f.high, f.change, f.change_at, f.missing_at];
+                facts
+                    .into_iter()
+                    .chain([e.low, e.high, e.time, e.most, e.at])
+            });
+            put(&seen.flat_map(f64::to_le_bytes).collect::<Vec<u8>>());
             put(&[ended as u8, taken]);
             put(&[self.interval.to_le_bytes(), self.target.to_le_bytes()].concat());
         }
@@ -1008,10 +1205,17 @@ impl Run {
         let damaged = || Error::new(ErrorKind::Saved, "The saved run is damaged.");
         let body = bytes.len().checked_sub(8).ok_or_else(damaged)?;
         let (body, sum) = bytes.split_at(body);
-        let mut rest = body.strip_prefix(MAGIC).ok_or_else(damaged)?;
         if checksum(body).to_le_bytes() != sum {
             return Err(damaged());
         }
+        let foreign = || {
+            let message = "This run was saved by another version or system.";
+            Error::new(ErrorKind::Saved, message)
+        };
+        let Some(mut rest) = body.strip_prefix(MAGIC) else {
+            let earlier = body.starts_with(EARLIER);
+            return Err(if earlier { foreign() } else { damaged() });
+        };
         let mut parts = Vec::new();
         while !rest.is_empty() {
             let (length, after) = rest.split_first_chunk::<4>().ok_or_else(damaged)?;
@@ -1021,13 +1225,12 @@ impl Run {
             rest = after;
         }
         if parts.first() != Some(&version().as_bytes()) {
-            let message = "This run was saved by another version or system.";
-            return Err(Error::new(ErrorKind::Saved, message));
+            return Err(foreign());
         }
         let (packed, begun) = match parts[..] {
             [_, packed] => (packed, None),
-            [_, packed, rows, state, &[ended, taken], times] => {
-                (packed, Some((rows, state, ended, taken == 1, times)))
+            [_, packed, rows, state, seen, &[ended, taken], times] => {
+                (packed, Some((rows, state, seen, ended, taken == 1, times)))
             }
             _ => return Err(damaged()),
         };
@@ -1043,7 +1246,7 @@ impl Run {
             (request, packed) = (asked, wanted);
         }
         let mut run = Run::open(&request, packed).map_err(|_| damaged())?;
-        let Some((rows, state, ended, taken, times)) = begun else {
+        let Some((rows, state, seen, ended, taken, times)) = begun else {
             return Ok(run);
         };
         let numbers = |bytes: &[u8]| -> Vec<f64> {
@@ -1075,6 +1278,19 @@ impl Run {
         run.target = target;
         for row in rows.chunks_exact(width) {
             run.store(row).map_err(|_| damaged())?;
+        }
+        // What was seen between the rows. That the line is followed is looked at again by the finer run.
+        let seen = numbers(seen);
+        if seen.len() != 10 * run.facts.len() {
+            return Err(damaged());
+        }
+        let columns = run.facts.iter_mut().zip(&mut run.excursions);
+        for ((f, e), seen) in columns.zip(seen.chunks_exact(10)) {
+            (f.low, f.high, f.change) = (seen[0], seen[1], seen[2]);
+            (f.change_at, f.missing_at) = (seen[3], seen[4]);
+            (e.low, e.high, e.time) = (seen[5], seen[6], seen[7]);
+            (e.most, e.at) = (seen[8], seen[9]);
+            run.finite &= f.missing_at.is_nan();
         }
         let main = run.main.as_mut().ok_or_else(damaged)?;
         main.load(state).map_err(|_| damaged())?;
@@ -1112,7 +1328,9 @@ fn is_same_run(a: &RunRequest, b: &RunRequest) -> bool {
         && (control(a), a.rates) == (control(b), b.rates)
 }
 
-const MAGIC: &[u8] = b"CRTRUN01";
+const MAGIC: &[u8] = b"CRTRUN02";
+/// Had nothing about the places between the rows.
+const EARLIER: &[u8] = b"CRTRUN01";
 const ENDS: [Ended; 8] = [
     Ended::Not,
     Ended::Finished,

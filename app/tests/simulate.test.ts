@@ -248,11 +248,16 @@ test("every example runs to its end", async () => {
 
 test("every warning and every end has its words", () => {
   assert.equal(Object.values(warningWords).filter(({ word, more }) => word.length < 25 && more.endsWith(".")).length, 6);
-  const words = (ended: RunPart["ended"], failed: number | null = null) => endWords({ ended, failed }, "t = 3.2", (i) => ["x", "x′"][i]);
-  assert.deepEqual([words(null), words("finished"), words("condition"), words("blow-up", 0)], [null, null, "Stops at t = 3.2", "x grows without bound near t = 3.2"]);
+  const both = (ended: RunPart["ended"], failed: number | null = null) => endWords({ ended, failed }, "t = 3.2", (i) => ["x", "x′"][i]);
+  const words = (...of: Parameters<typeof both>) => both(...of)?.whole ?? null;
+  assert.deepEqual([words(null), words("finished"), words("condition"), words("blow-up", 0)], [null, null, "A condition ends the run at t = 3.2", "x grows without bound near t = 3.2"]);
+  // What stands in the line is shorter, and not stronger.
+  assert.deepEqual([both("condition"), both("blow-up", 0), both("overflow", 0)].map((w) => w!.short), ["ends at t = 3.2", "unbounded near t = 3.2", "too large from t = 3.2"]);
   // The solution itself may be finite there.
   assert.equal(words("overflow", 0), "x is too large for the numbers of a computer from t = 3.2");
-  assert.deepEqual([words("undefined", 1), words("undefined"), words("step-too-small")], ["x′ has no value at t = 3.2", "The solution has no value at t = 3.2", "No solution found beyond t = 3.2"]);
+  // The unknown has a value there; its rate has none.
+  assert.equal(words("undefined", 0), "x′ has no value at t = 3.2");
+  assert.deepEqual([words("undefined", 1), words("undefined"), words("step-too-small")], ["x″ has no value at t = 3.2", "A right side has no value at t = 3.2", "No solution found beyond t = 3.2"]);
 });
 
 // The follower ----------------------------------------------------------------------------------------------

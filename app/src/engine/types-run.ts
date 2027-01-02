@@ -88,7 +88,10 @@ export interface RunOpened {
   readonly evaluationsPerStep: number;
 }
 
-/** Over all rows. NaN if there is no value, for example for the change of a quantity without a first value. */
+/**
+ * Lowest, highest and largest change are looked for between the rows as well, the differences in all rows. NaN if there is
+ * no value, for example for the change of a quantity without a first value.
+ */
 export interface ColumnFacts {
   readonly low: number;
   readonly high: number;
@@ -100,6 +103,8 @@ export interface ColumnFacts {
   /** To the finer run. Null before the comparison. Not an error bound. */
   readonly difference: number | null;
   readonly differenceAt: number | null;
+  /** First time at which it has no value. Null if it has one wherever somebody looked. */
+  readonly missingAt: number | null;
 }
 
 export interface RunCounts {
@@ -134,6 +139,11 @@ export interface RunPart extends Provenance {
   readonly interval: number | null;
   /** The last row is nearer to the one before, because the run ended between two. */
   readonly offRaster: boolean;
+  /** The solution follows the line that joins the rows. False: it is faster than they are, and the line is another curve. */
+  readonly followed: boolean;
+  /** Its largest distance from that line, as a share of a range or of the length, and when. Null before the end. */
+  readonly gap: number | null;
+  readonly gapAt: number | null;
   /** Index of the state at which the run failed, or null. */
   readonly failed: number | null;
   readonly counts: RunCounts;

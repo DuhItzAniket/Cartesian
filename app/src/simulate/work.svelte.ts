@@ -488,7 +488,7 @@ export class SimulationWork {
     if (this.#fault !== null) return faultClaim(this.#fault);
     // Of a former run nothing is stated.
     if (!system || !run) return null;
-    const claim = runClaim(run.part, { system, moving: run.moving });
+    const claim = runClaim(run.part, { system, moving: run.moving, halted: this.#halted });
     return this.#halted && !run.part.done ? { ...claim, action: { kind: "resume", label: "Go on" } } : claim;
   }
 
