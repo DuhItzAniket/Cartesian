@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { settings } from "../appearance/settings.svelte.ts";
   import { decimalsOf, onStep, stepOf } from "../project/project.ts";
   import { angleOf, axisName, cubePositionOf, cubePositions, inPosition, planeName, planesOf, turned, type CubePosition, type Shape } from "../project/space.ts";
   import type { Session } from "../session.svelte.ts";
@@ -16,6 +17,13 @@
   const result = $derived(session.space.shapeOf(id));
   const four = $derived(shape.dimension === 4);
   const marks = $derived(result && four ? cornerPlaces(result) : []);
+  /** Numbers stand at all marks or at none: two that touch cannot be read, and one alone would hide that there are more. */
+  let across = $state(0);
+  const figure = $derived(6.5 * settings.textScale);
+  const numbered = $derived(
+    marks.length <= 5 &&
+      marks.every((m, i) => i === 0 || ((m - marks[i - 1]) / (2 * shape.size)) * across > (figure * (number(m, 3).length + number(marks[i - 1], 3).length)) / 2),
+  );
   const step = $derived(stepOf({ name: "", value: 0, min: -shape.size, max: shape.size }));
   const change = (next: (s: Shape) => Shape, group: string) => session.adjustShape(id, next, group);
 
@@ -77,8 +85,8 @@
         />
         <!-- Their place stays when a turned shape has too many, so that the picture keeps its size. -->
         {#if four}
-          <div class="marks" aria-hidden="true">
-            {#each marks as m (m)}<span style:left="{((m / shape.size + 1) / 2) * 100}%">{#if marks.length <= 5}{number(m, 3)}{/if}</span>{/each}
+          <div class="marks" aria-hidden="true" bind:clientWidth={across}>
+            {#each marks as m (m)}<span style:left="{((m / shape.size + 1) / 2) * 100}%">{#if numbered}{number(m, 3)}{/if}</span>{/each}
           </div>
         {/if}
       </div>

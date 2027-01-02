@@ -440,6 +440,22 @@ export const spaceFlows = {
     await type(page, "Angle xw in degrees", 20);
     await settled(page);
     const angle = page.getByRole("textbox", { name: "Angle xw in degrees" });
+    // Near a cell two corners pass almost together, and their numbers would lie on each other.
+    for (const a of [0, 5, 12, 26.6, 20]) {
+      await type(page, "Angle xw in degrees", a);
+      await settled(page);
+      const boxes = await marks.evaluateAll((all) =>
+        all.flatMap((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return e.textContent ? [range.getBoundingClientRect()].map((r) => [r.left, r.right]) : [];
+        }),
+      );
+      assert.equal(await marks.count(), a ? 4 : 2);
+      assert.ok(boxes.length === 0 || boxes.length === (a ? 4 : 2), `${a}: ${boxes.length} numbers`);
+      for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i][0] - boxes[i - 1][1] > 2, `${a}: ${boxes}`);
+      if (a === 0 || (a === 26.6 && isPhone(t.name))) assert.ok(boxes.length > 0, "where there is room they stand");
+    }
     // The tool says by its description which way turns in which plane, and the arrows beside the planes do as well.
     const tool = page.getByRole("button", { name: "Dragging turns the shape" });
     assert.match(await tool.getAttribute("title"), /^Dragging turns the shape: sideways in xw/);
