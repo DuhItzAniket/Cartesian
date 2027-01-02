@@ -1,4 +1,5 @@
 import { files } from "#files";
+import { AlgebraWork } from "./algebra/work.svelte.ts";
 import { settings } from "./appearance/settings.svelte.ts";
 import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds, type View } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
@@ -123,6 +124,8 @@ export class Session {
   /** Dragging turns the shape itself instead of the view. */
   dragsShape = $state(false);
   readonly space = new SpaceWork(this);
+  /** The shorter form or the derivative that stands below one of the equations. */
+  readonly algebra = new AlgebraWork(this);
   /** The system of the project and its run, and the search for laws in its data. */
   readonly simulation: SimulationWork;
   readonly laws: LawsWork;
@@ -1244,8 +1247,11 @@ export class Session {
   async copyLatex(id: number): Promise<void> {
     const e = this.equation(id);
     const reading = e && this.reading(e.text, e.place);
-    if (!reading?.ok) return;
-    this.say((await copy(reading.latex)) ? { text: `Copied: ${reading.latex}` } : { text: "The system refused access to the clipboard.", wrong: true });
+    if (reading?.ok) await this.copyText(reading.latex);
+  }
+
+  async copyText(text: string): Promise<void> {
+    this.say((await copy(text)) ? { text: `Copied: ${text}` } : { text: "The system refused access to the clipboard.", wrong: true });
   }
 
   /** The equation in one line, for descriptions. */

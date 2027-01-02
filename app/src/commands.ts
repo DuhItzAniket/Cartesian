@@ -1,5 +1,6 @@
 // Everything that can be done with one step. The tools beside the picture, the menu More, the list of commands and the
 // keys use it.
+import { algebraCommands } from "./algebra/commands.ts";
 import type { IconName } from "./parts/icons.ts";
 import type { MenuItem } from "./parts/Menu.svelte";
 import type { Session } from "./session.svelte.ts";
@@ -79,6 +80,7 @@ export function commands(session: Session): Command[] {
     { id: "add-equation", label: "Add an equation", icon: "add", disabled: own !== null || session.full, minor: true, run: () => session.openDraft() },
     { id: "delete-equation", label: "Delete the selected equation", disabled: none || !selected, minor: true, run: () => selected && session.remove(selected.id) },
     { id: "copy-latex", label: "Copy the selected equation as LaTeX", disabled: none || !selected || selected.shape !== null, minor: true, run: () => selected && void session.copyLatex(selected.id) },
+    ...(none ? [] : algebraCommands(session, selected)),
     ...openPictures.filter((p) => p !== picture).map((p, i) => ({ id: `go-to-${p}`, label: pictureNames[p], icon: pictureIcons[p], apart: i === 0, minor: true, run: () => session.goTo(p) })),
     ...(own ? own.commands(session) : session.inSpace ? inSpace(session, none) : inPlane(session, none)),
     { id: "details", label: "Details", icon: "details", keys: "Mod+I", disabled: own === null && session.subject === null, apart: true, phone: true, checked: session.detailsBeside ? session.detailsInSight : undefined, run: () => session.toggleDetails() },

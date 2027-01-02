@@ -1,3 +1,4 @@
+import { algebraItems } from "../algebra/commands.ts";
 import type { Equation } from "../project/project.ts";
 import type { Session } from "../session.svelte.ts";
 import type { MenuItem } from "./Menu.svelte";
@@ -20,6 +21,7 @@ export function equationMenu(session: Session, equation: Equation, keyboard = tr
     { label: "Duplicate", icon: "copy", apart: true, disabled: session.full, action: () => session.duplicate(id) },
     ...(equation.shape ? [] : [{ label: "Copy as LaTeX", disabled: !readable, action: () => void session.copyLatex(id) } as const]),
     ...(equation.shape ? [] : [{ label: other === "space" ? "Draw in space" : "Draw in the plane", icon: other === "space" ? "cube" : "graph", disabled: !readable, action: () => session.send(id, other) } as const]),
+    ...algebraItems(session, equation),
     { label: "Move up", note: keyboard ? "Alt \u2191" : undefined, apart: true, disabled: at <= 0, action: () => session.move(id, -1) },
     { label: "Move down", note: keyboard ? "Alt \u2193" : undefined, disabled: at < 0 || at === session.entries.length - 1, action: () => session.move(id, 1) },
     { label: "Delete", icon: "close", apart: true, action: () => session.remove(id) },
