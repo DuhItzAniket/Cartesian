@@ -38,6 +38,17 @@ pub(crate) fn explain(text: &str, coordinates: Coordinates, error: &mut Error) {
         return;
     }
     let brackets = Brackets::of(&chars);
+    // \ge and the like are no signs, but the reader names their place.
+    let inside = error.message == "A relation stands inside a bracket.";
+    let around = match brackets.unclosed {
+        None if inside => Brackets::of(&chars[..place]).unclosed,
+        open => open,
+    };
+    if let Some((open, close)) = around.and_then(|o| Some((o, closing(&chars, o)?))) {
+        related(&chars, text, open, close, error, &mut found);
+        error.proposals = found.chosen;
+        return;
+    }
     if let Some(open) = brackets.unclosed {
         let end = relation_after(&chars, open).unwrap_or(chars.len());
         error.opening = Some(utf16(text, open));
@@ -97,6 +108,66 @@ impl Collector {
             });
             self.trees.push(tree);
         }
+    }
+}
+
+/// The bracket that closes the one at `open`, on whatever side of a relation it stands.
+fn closing(chars: &[char], open: usize) -> Option<usize> {
+    let mut expected = Vec::new();
+    for (i, c) in chars.iter().enumerate().skip(open) {
+        match c {
+            '(' => expected.push(')'),
+            '[' => expected.push(']'),
+            '{' => expected.push('}'),
+            ')' | ']' | '}' if expected.pop() != Some(*c) => return None,
+            _ => {}
+        }
+        if expected.is_empty() {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// The relation stands inside a closed bracket, as in `y = x^2 {x > 0}` or `(y = x)`.
+fn related(
+    chars: &[char],
+    text: &str,
+    open: usize,
+    close: usize,
+    error: &mut Error,
+    found: &mut Collector,
+) {
+    let is_equation = relation_after(chars, open).is_some_and(|i| i < close && chars[i] == '=');
+    error.position = Some(utf16(text, open));
+    (error.message, error.advice) = if is_equation {
+        (
+            "An equation inside brackets cannot be read.".into(),
+            "Write it without brackets around it.".into(),
+        )
+    } else {
+        (
+            "A condition inside brackets cannot be read.".into(),
+            "Write the formula alone.".into(),
+        )
+    };
+    // In LaTeX the sign of a bracket can be \{ or \left\{, and the one at the end \right\}.
+    let before = |end: usize| {
+        let head: String = chars[..end].iter().collect();
+        let head = head.strip_suffix('\\').unwrap_or(&head);
+        let word = ["\\left", "\\right"].into_iter();
+        let head = word.fold(head, |h, w| h.trim_end().strip_suffix(w).unwrap_or(h));
+        head.chars().count()
+    };
+    let (head, tail) = (&chars[..before(open)], &chars[close + 1..]);
+    if is_equation {
+        let parts = [head, &chars[open + 1..before(close)], tail];
+        found.offer(parts.concat().iter().collect(), "without the brackets");
+    } else {
+        found.offer(
+            [head, tail].concat().iter().collect(),
+            "without the condition",
+        );
     }
 }
 
