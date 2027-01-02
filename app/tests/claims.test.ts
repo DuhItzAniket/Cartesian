@@ -436,7 +436,7 @@ test("the explained share is rounded down, and is 1 only if it is 1", () => {
 test("steps are counted and not proved, and a derivative says with what it was compared", async () => {
   const short = await engine.simplify("y = (x + 1)^2 - x^2 - 2x - 1 + 1/x - 1/x");
   const sentence = stepsSentence(short as Simplified);
-  assert.match(sentence, /^\d+ steps?, replayed by this application, not by Lean\./);
+  assert.match(sentence, /^Replayed by this application, not by Lean\./);
   assert.equal(sentence.includes("the conditions beside the result hold"), short.conditions.length > 0);
   assert.ok(!/Measured|Enclosed|proved/i.test(sentence));
   const slope: Derivative = await engine.derivative("y = sin(x^2)", 0);

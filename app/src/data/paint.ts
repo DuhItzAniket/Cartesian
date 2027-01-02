@@ -68,6 +68,7 @@ export class DataPainter {
     g.clip();
     for (const m of marks.picture) put(g, m, colours, ratio);
     if (chart.curve) this.#put(g, chart, chart.curve, whole, ratio, colours);
+    for (const m of marks.points) put(g, m, colours, ratio);
     g.restore();
     if (below > 0) {
       g.save();

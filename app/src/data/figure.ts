@@ -33,6 +33,7 @@ export function chartSvg(chart: Chart, colours: Colours, measure: Measure, { tit
     `<g clip-path="url(#plot)">`,
     ...marks.picture.map(draw),
     ...(curve ? curveParts(chart, curve, colours) : []),
+    ...marks.points.map(draw),
     "</g>",
     ...(strip > 0
       ? [

@@ -4,7 +4,7 @@ import type { ColourName } from "../appearance/palettes.ts";
 import type { PlotResult, View } from "../engine/types.ts";
 import { axesOfScales, stepFor, transform, unitOf, without, type Covered, type Free, type KeptScales } from "../plot/annotations.ts";
 import { gridLines, label, type Size } from "../plot/view.ts";
-import type { Room } from "./frame.ts";
+import { viewOn, type Room } from "./frame.ts";
 
 /** The curve of a law. Between the points nothing was measured, and outside of them even less: there it is paler. */
 export interface LawCurve {
@@ -79,6 +79,27 @@ const HIGHEST_STRIP = 120;
 /** Height of the strip in a place of this height, or 0 if there is no room for two pictures. */
 export const stripIn = (height: number): number => (height < 200 ? 0 : Math.round(Math.min(HIGHEST_STRIP, STRIP * height)));
 
+/** An upright axis that keeps less than this share of its numbers beside a curve has them at the other border. */
+const LEAST_NUMBERS = 0.6;
+
+/**
+ * All points with room for the numbers of the axes. An axis that would run through the numbers of the other one, as where x
+ * begins shortly behind 0, stands beside them.
+ */
+export function viewOfPoints(extent: View, size: Size, fontSize: number, buttons = false): View {
+  const view = viewOn(extent, size, roomFor(fontSize, buttons));
+  const { width, height } = size;
+  const to = transform(view, size);
+  const step = stepFor(view.yMin, view.yMax, height, 3.4 * fontSize, null, 0);
+  // Half the size of the text is the width of a digit, and a little more than that of a sign.
+  const wide = 0.5 * fontSize * Math.max(0, ...gridLines(view.yMin, view.yMax, step).map((v) => label(v, step).length));
+  const u = unitOf(fontSize);
+  const [beside, above] = [10 * u + wide + 14 * u, 10 * u + 2 * 0.62 * fontSize + 12 * u];
+  const [left, below] = [to.x(0), height - to.y(0)];
+  const from = (place: number, wanted: number, length: number, low: number, high: number) => (place > 0 && place < wanted && high > 0 && wanted < length / 2 ? (-high * wanted) / (length - wanted) : low);
+  return { ...view, xMin: from(left, beside, width, view.xMin, view.xMax), yMin: from(below, above, height, view.yMin, view.yMax) };
+}
+
 /** Room for the numbers of the axes, and on phones for the buttons over the picture. */
 export const roomFor = (fontSize: number, buttons = false): Room => ({ left: 4.6 * fontSize, right: (buttons ? 4.4 : 2) * fontSize, top: 2.4 * fontSize, bottom: 3 * fontSize });
 
@@ -117,10 +138,12 @@ export function pointsOf({ size, view, columns, fontSize, suspect, picked }: Pic
 }
 
 /**
- * The marks of the picture and of the strip, each with its own origin. `free` says where no curve lies. Numbers and names
+ * The marks of the picture and of the strip, each with its own origin. `points` lie over the curve: otherwise every ring would
+ * look struck through. Nothing is claimed about the cells of this curve, as in the plane, where they lie below it. So many
+ * that they would hide it are in `picture`. `free` says where no curve lies. Numbers and names
  * keep away from it and from the points, and one that finds no place is left out.
  */
-export function marksOf(chart: Chart, measure: Measure, free: Free = () => true, kept: KeptTexts | null = null): { picture: Mark[]; strip: Mark[]; kept: KeptTexts | null } {
+export function marksOf(chart: Chart, measure: Measure, free: Free = () => true, kept: KeptTexts | null = null): { picture: Mark[]; points: Mark[]; strip: Mark[]; kept: KeptTexts | null } {
   const { size, view, columns: [xs], fontSize, residuals } = chart;
   const { width, height } = size;
   const u = unitOf(fontSize);
@@ -143,10 +166,11 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
   if (view.yMin < 0 && view.yMax > 0) picture.push(line(0, to.y(0), width, to.y(0), "axis", 1.25));
 
   const { points, marks } = pointsOf(chart);
-  picture.push(...marks);
+  const over = points.length <= MOST_RINGS ? marks : [];
+  if (over !== marks) picture.push(...marks);
 
-  const strip = chart.strip > 0 && residuals ? stripOf(chart, residuals, points, number, text, line) : [];
-  if (!chart.numbers) return { picture, strip, kept: null };
+  const strip = chart.strip > 0 && residuals ? stripOf(chart, residuals, points, number, measure, text, line) : [];
+  if (!chart.numbers) return { picture, points: over, strip, kept: null };
   const taken: Covered[] = points.length <= MOST_KEEPING_AWAY ? points.map(({ x, y }) => ({ left: x - BESIDE * u, top: y - BESIDE * u, width: 2 * BESIDE * u, height: 2 * BESIDE * u })) : [];
   const clear = (c: Covered) => c.left > 2 * u && c.left + c.width < width - 2 * u && without(free, [...taken, ...(chart.covered ?? [])])(c.left, c.top, c.left + c.width, c.top + c.height);
   const put = (c: Covered, ...marks: Mark[]) => {
@@ -158,8 +182,11 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
   const letters = 1.2 * fontSize;
   const named = (letter: string, name: string) => {
     const wide = measure(letter, letters, true);
-    const rest = name && shortened(name, (t) => number(t) <= 0.5 * width);
-    const own = { wide: wide + (rest ? 6 * u + number(rest) : 0), marks: (x: number, y: number) => [text(x, y, letter, "start", "ink", true, letters), ...(rest ? [text(x + wide + 6 * u, y, rest, "start")] : [])] };
+    const short = name && shortened(name, (t) => number(t) <= 0.5 * width);
+    // "x (t)" and not "x t", which would be a product. A name with a unit has brackets of its own.
+    const rest = short === "" || short === letter ? "" : /[([]/.test(short) ? short : `(${short})`;
+    const comma = rest !== "" && rest === short ? "," : "";
+    const own = { wide: wide + (rest ? 6 * u + number(comma) + number(rest) : 0), marks: (x: number, y: number) => [text(x, y, letter, "start", "ink", true, letters), ...(comma ? [text(x + wide, y, comma, "start")] : []), ...(rest ? [text(x + wide + number(comma) + 6 * u, y, rest, "start")] : [])] };
     return own;
   };
   const row = height - 10 * u - 0.7 * half;
@@ -185,12 +212,12 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
   }
   if (chart.live) {
     const still = chart.live === "rest" || kept === null;
-    const { axes, kept: scales } = axesOfScales(view, size, fontSize, number, still ? without(free, [...taken, ...(chart.covered ?? [])]) : () => true, still ? null : kept.scales);
+    const { axes, kept: scales } = axesOfScales(view, size, fontSize, number, still ? without(free, [...taken, ...(chart.covered ?? [])]) : () => true, still ? null : kept.scales, LEAST_NUMBERS);
     const thick = (inside: boolean) => (inside ? 0.7 : 1.25);
     for (const n of [...axes.bottom, ...axes.without!.bottom]) picture.push(n.far ? line(n.tick, 0, n.tick, n.length, "axis", thick(n.inside)) : line(n.tick, height - n.length, n.tick, height, "axis", thick(n.inside)));
     for (const n of [...axes.left, ...axes.without!.left]) picture.push(n.far ? line(width - n.length, n.tick, width, n.tick, "axis", thick(n.inside)) : line(0, n.tick, n.length, n.tick, "axis", thick(n.inside)));
     for (const n of [...axes.bottom, ...axes.left]) picture.push(text(n.x, n.y, n.text, n.anchor));
-    return { picture, strip, kept: { scales, names: places } };
+    return { picture, points: over, strip, kept: { scales, names: places } };
   }
   const tick = 6 * u;
   /** A curve or a pole along a border takes the place of all its numbers. Then they stand further inside, in line with each other. */
@@ -203,7 +230,7 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
         if (at) all.push({ at, text });
       }
       if (all.length > best.length) best = all;
-      if (best.length >= 2) break;
+      if (best.length >= Math.max(2, LEAST_NUMBERS * numbers.length)) break;
     }
     for (const { at, text: t } of best) put(at, text(at.left, at.top + half, t, "start"));
   };
@@ -225,7 +252,7 @@ export function marksOf(chart: Chart, measure: Measure, free: Free = () => true,
       return { text, places: (inside) => [0, -half - 5 * u, half + 5 * u].map((by) => ({ left: 10 * u + inside, top: y + by - half, width: wide, height: 2 * half })) };
     }),
   );
-  return { picture, strip, kept: null };
+  return { picture, points: over, strip, kept: null };
 }
 
 /** The deviation of every point, below it: what a law leaves over shows a pattern here long before the curve does. */
@@ -234,6 +261,7 @@ function stripOf(
   residuals: readonly number[],
   points: readonly { readonly i: number; readonly x: number }[],
   number: (text: string) => number,
+  measure: Measure,
   text: (x: number, y: number, text: string, anchor: "start" | "middle" | "end", colour?: ColourName, math?: boolean, size?: number) => Mark,
   line: (x1: number, y1: number, x2: number, y2: number, colour: ColourName, width?: number) => Mark,
 ): Mark[] {
@@ -256,7 +284,14 @@ function stripOf(
     const t = label(end, end);
     marks.push(line(0, middle - reach, 6 * u, middle - reach, "axis", 1), line(0, middle + reach, 6 * u, middle + reach, "axis", 1));
     marks.push(text(10 * u, middle - reach, t, "start"), text(10 * u, middle + reach, `\u2212${t}`, "start"));
-    marks.push(text(10 * u + number(`\u2212${t}`) + 12 * u, middle - reach, name, "start", "ink2", true, 1.1 * fontSize));
+    // Where no point and no stem is: the first deviation is often the largest. Without such a place it is left out, because
+    // the tool and the caption of a figure say what the strip is.
+    const [wide, high, beside] = [measure(name, 1.1 * fontSize, true), 0.7 * fontSize, 10 * u + number(`\u2212${t}`) + 12 * u];
+    const last = width - 10 * u - wide;
+    const places = [[10 * u, middle + reach - 1.4 * fontSize], [beside, middle - reach], [beside, middle + reach], [last, middle - reach], [last, middle + reach]] as const;
+    const reached = points.map(({ i, x }) => ({ x, top: Math.min(at(i), stems ? middle : at(i)) - 5 * u, bottom: Math.max(at(i), stems ? middle : at(i)) + 5 * u }));
+    const place = places.find(([left, y]) => Math.abs(y - middle) > high && !reached.some((p) => p.x > left - 6 * u && p.x < left + wide + 6 * u && p.top < y + high && p.bottom > y - high));
+    if (place) marks.push(text(...place, name, "start", "ink2", true, 1.1 * fontSize));
   } else marks.push(text(10 * u, middle - reach, name, "start", "ink2", true, 1.1 * fontSize));
   return marks;
 }

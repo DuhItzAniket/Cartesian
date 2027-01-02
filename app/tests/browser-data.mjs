@@ -81,11 +81,17 @@ export const dataFlows = {
     assert.equal(await laws(page).count(), 1, "the others stand behind one line");
     const at = await seen(page);
     const data = pairsOf(stored("boyle"));
-    for (const [x, y] of data) {
-      const [px, py] = placeOf(at, x, y);
+    const places = data.map(([x, y]) => placeOf(at, x, y));
+    let alone = 0;
+    for (const [i, [x, y]] of data.entries()) {
+      const [px, py] = places[i];
       assert.ok(px > 0 && py > 0 && px < at.size.width && py < at.size.height, `${x}, ${y} is in the picture`);
+      // The rings lie on the curve. Where they touch each other, as on small screens, nothing of it is seen between them.
+      if (places.some(([a, b], k) => k !== i && Math.hypot(a - px, b - py) < 13)) continue;
+      alone++;
       assert.ok(at.full.some(([a, b]) => Math.hypot(a - px, b - py) < 6), `the curve passes the point ${x}, ${y}`);
     }
+    assert.ok(alone >= 8, `${alone} points beside which the curve is seen`);
     // In its full strength between the points only.
     const [left, right] = [placeOf(at, 12, 0)[0], placeOf(at, 48, 0)[0]];
     assert.ok(at.full.every(([a]) => a > left - 1.5 && a < right + 1.5));
@@ -338,9 +344,15 @@ dataSingle["data: a search is stopped, and a changed number takes the laws away"
   await page.getByRole("button", { name: boyle }).click();
   await plot(page).focus();
   await page.keyboard.press("Control+Enter");
-  await line(page).getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "Find law", exact: true }).click();
+  assert.equal(await line(page).getByRole("button", { name: "Stop" }).count(), 0, "one button for one search");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  // The keyboard goes with the buttons: to Stop, to the first law, and into the plane.
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent.trim());
+  await page.getByRole("button", { name: "Find law", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await until("Stop to have the focus", async () => (await focused()) === "Stop" || /^Law 1/.test(await focused()));
   await answered(t);
+  await until("the law to have the focus", async () => /^Law 1, formula: y = 1406\.9\/x/.test(await focused()));
   assert.equal(await page.getByTestId("said").innerText(), "Measured, rms 0.235, σ unknown");
   await points(page).click();
   await cell(page, "y", 3).fill("32");
@@ -360,7 +372,7 @@ dataSingle["data: the point that decides is named and never removed by itself"] 
   await settled(page);
   await findLaw(t);
   await answered(t);
-  assert.match(await words(page), /^Measured rms 3\.04, σ unknown, little explained: R² 0\.5533, check point 13$/);
+  assert.match(await words(page), /^Measured rms 3\.04, σ unknown, little explained: R² 0\.5533, point 13 far off$/);
   await picture(t, "50-data-suspect");
   const inspector = await openDetails(t);
   await inspector.getByRole("heading", { name: "Without point 13" }).waitFor();
@@ -385,7 +397,7 @@ dataSingle["data: the details on a phone lead to the point in the table"] = on("
   const dialog = page.getByRole("dialog", { name: "Law" });
   // The letters are formulas, whose text on the screen has other characters.
   const rowsOf = (id) => dialog.getByTestId(id).evaluate((list) => [...list.children].map((e) => e.textContent.replace(/\s+/g, "")).join(" ").replace(/(\d)to(?=[\d\u2212])/g, "$1 to "));
-  assert.match(await rowsOf("law"), /R²\s+0\.5533\s+rms\s+3\.03905\s+J\s+\u221222\.\d+\s+Constant\s+2\.39264\d+/);
+  assert.match(await rowsOf("law"), /R²\s+0\.5533\s+rms\s+3\.03905\s+Constant\s+2\.39264\d+/);
   assert.match(await rowsOf("data"), /Points\s+25\s+x\s+0\.2 to 5\.96\s+y\s+1\.406 to 22\.147\s+σ\s+unknown/);
   await picture(t, "55-data-details");
   await accessible(t, "data, details");
@@ -421,7 +433,7 @@ dataSingle["data: figure and table as files, and a project that brings everythin
     return { wrong: doc.querySelector("parsererror") !== null, rings: doc.querySelectorAll("circle").length, pale: doc.querySelectorAll('[opacity="0.4"] use').length, texts: [...doc.querySelectorAll("text")].map((e) => e.textContent) };
   }, svg);
   assert.deepEqual([shape.wrong, shape.rings, shape.pale], [false, 50, 2]);
-  for (const text of ["volume", "pressure (inHg)", "y − f"]) assert.ok(shape.texts.includes(text), text);
+  for (const text of ["(volume)", "pressure (inHg)", "y − f"]) assert.ok(shape.texts.includes(text), text);
   assert.equal(readFileSync(await saved(files, "txt").path(), "utf8"), `${caption}\n`);
 
   await page.keyboard.press("Control+e");
@@ -463,6 +475,80 @@ dataSingle["data: 10,000 rows, and one more"] = on("computer", {}, async (t) => 
   await cell(page, "x", 10_000).waitFor();
   assert.equal(await cell(page, "x", 10_000).inputValue(), "9999");
 });
+
+dataSingle["data: Tab goes from number to number, what was typed is seen as it was read, and a half row survives a reload"] = on("computer", {}, async (t) => {
+  const { page } = t;
+  await atData(t);
+  await cell(page, "x", 1).click();
+  for (const n of ["1", "2", "3", "4", "5", "1,234"]) {
+    await page.keyboard.type(n);
+    await page.keyboard.press("Tab");
+  }
+  const values = async () => page.locator("[data-cell]").evaluateAll((all) => all.map((e) => e.value).filter((v) => v !== ""));
+  assert.deepEqual(await values(), ["1", "2", "3", "4", "5", "1.234"]);
+  assert.match(await page.getByTestId("notice").innerText(), /1,234 was read as 1\.234\./);
+  await settled(page);
+  assert.match(await plot(page).getAttribute("aria-label"), /3 points\./);
+  // A key deletes the row in which one is.
+  await cell(page, "y", 2).focus();
+  await page.keyboard.press("Alt+Delete");
+  await until("the row to go", async () => (await values()).join() === "1,2,5,1.234");
+  await cell(page, "x", 3).fill("7");
+  await cell(page, "x", 3).press("Enter");
+  await page.reload();
+  await settled(page);
+  assert.deepEqual(await values(), ["1", "2", "5", "1.234", "7"]);
+});
+
+dataSingle["data: in upright windows nothing lies on the example, and in none is the scale lost"] = async () => {
+  for (const [width, height] of [[768, 1024], [700, 900], [820, 1180], [899, 1000], [1024, 768], [1440, 900]]) {
+    const t = await open({ width, height }, "light");
+    const { page } = t;
+    await atData(t);
+    const card = page.getByRole("button", { name: boyle });
+    const parts = await page.evaluate(() => [".examples button", "[role=group][aria-label=Table] .all"].map((s) => [document.querySelector(s).getBoundingClientRect()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom }))[0]));
+    const [a, b] = parts;
+    assert.ok(a.bottom <= b.top || a.top >= b.bottom, `${width} x ${height}: ${JSON.stringify(parts)}`);
+    if (width < 900) assert.ok(a.bottom <= height, `seen without scrolling at ${width} x ${height}: ${a.bottom}`);
+    await card.click();
+    assert.match(await settled(page), /25 points\.$/);
+    await finish(t);
+  }
+  // 40/x from 1 to 20: the pole lies between the border and the points.
+  const t = await open({ width: 1440, height: 860 }, "light");
+  const { page } = t;
+  await atData(t);
+  await page.evaluate(() => {
+    window.texts = [];
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (...a) {
+      if (this.canvas.isConnected) window.texts.push([a[0], a[1], a[2], this.measureText(a[0]).width]);
+      return fillText.apply(this, a);
+    };
+  });
+  await paste(page, `time\tcurrent\n${Array.from({ length: 20 }, (_, i) => `${i + 1}\t${(40 / (i + 1)).toFixed(3)}`).join("\n")}`);
+  await settled(page);
+  await findLaw(t);
+  await answered(t);
+  for (const details of [false, true]) {
+    if (details) await openDetails(t);
+    for (const width of [1440, 1366, 1280, 1200]) {
+      await page.setViewportSize({ width, height: 860 });
+      await settled(page);
+      await page.evaluate(() => (window.texts.length = 0));
+      await plot(page).press("g");
+      await settled(page);
+      await plot(page).press("g");
+      await settled(page);
+      const { size, view } = await seen(page);
+      const zero = (-view.xMin / (view.xMax - view.xMin)) * size.width;
+      const upright = (await page.evaluate(() => window.texts)).filter(([text, x, y]) => /^\d+$/.test(text) && y < size.height - 30 && x < 60);
+      assert.ok(new Set(upright.filter(([, , y]) => y < size.height / 2).map(([text]) => text)).size >= 2, `${width}, details ${details}: ${JSON.stringify(upright)}`);
+      for (const [text, x, , wide] of upright) assert.ok(x + wide < zero - 2, `${text} keeps clear of the axis at ${width}`);
+    }
+  }
+  await finish(t);
+};
 
 dataSingle["data: small, low and upright windows, and large text"] = async () => {
   for (const [name, size, options] of [["320", { width: 320, height: 640 }, { isMobile: true, hasTouch: true }], ["flat", { width: 844, height: 390 }, { isMobile: true, hasTouch: true }], ["upright", { width: 820, height: 1180 }, {}], ["large", { width: 1440, height: 900 }, { store: { settings: JSON.stringify({ textSize: 2 }) } }]]) {

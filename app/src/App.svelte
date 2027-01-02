@@ -26,6 +26,8 @@
   import Tools from "./parts/Tools.svelte";
   import TopBar from "./parts/TopBar.svelte";
   import { lineOf } from "./line.ts";
+  import { measureRoot } from "./formula/root.ts";
+  import { hasMath } from "./formula/text.ts";
   import { Session } from "./session.svelte.ts";
   import { dataView } from "./data/view.ts";
   import { simulateView } from "./simulate/view.ts";
@@ -125,6 +127,7 @@
     },
   );
   onMount(() => system.takeBack(layers.back));
+  onMount(() => void (hasMath() && measureRoot()));
   onMount(() => {
     // With a keyboard at hand the line is ready. On a phone its keys would cover the examples.
     if (session.blank && !matchMedia("(pointer: coarse)").matches) session.openDraft();
@@ -158,7 +161,7 @@
 
   const detailsTitle = $derived.by(() => {
     if (session.inSpace && session.atSection && session.project.space.section) return `Section ${sectionName(session.project.space.section)}`;
-    if (own) return own.names.details;
+    if (own) return own === dataView && session.laws.law === null ? "Data" : own.names.details;
     // The same entry as in the line and in the details themselves, and not a new line that is still empty.
     const e = session.subject;
     if (e === null) return "Details";
@@ -186,6 +189,7 @@
     if (!e.defaultPrevented && runByKey(session, e)) e.preventDefault();
   }}
   onpagehide={() => session.rest()}
+  ononline={session.retry}
 />
 <svelte:document onvisibilitychange={() => document.visibilityState === "hidden" && session.rest()} />
 

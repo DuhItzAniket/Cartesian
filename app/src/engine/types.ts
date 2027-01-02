@@ -429,6 +429,9 @@ export const errorKinds = [
 ] as const;
 export type ErrorKind = Exclude<(typeof errorKinds)[number], "none">;
 
+/** A part of the engine is loaded when it is first needed, and that needs the place from which the page came. It can be tried again. */
+export const NOT_LOADED = "The engine could not be loaded. Is there a connection?";
+
 export class PlotError extends Error {
   readonly kind: ErrorKind;
   /** Place in the equation, counted from 0 in UTF-16 units, or null. For `data` the row, counted from 0. */

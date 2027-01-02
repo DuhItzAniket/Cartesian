@@ -35,9 +35,8 @@
     <span class="n" aria-hidden="true">{i + 1}</span>
     <button type="button" class="formula" aria-pressed={chosen} aria-label="Law {i + 1}, formula: {lineOf(law.tree)}, {shareOf(law)}" onclick={() => (laws.chosen = i)}>
       <FormulaLine of={law} title={law.text}>{#if hasMath()}<Formula tree={law.tree} broken />{:else}{law.text}{/if}</FormulaLine>
-      <span class="share s">{shareOf(law)}</span>
     </button>
-    {#if sign}<Sign kind={sign.kind} name={sign.name} title={sign.name} />{/if}
+    <span class="limits s"><span class="share" aria-hidden="true">{shareOf(law)}</span>{#if sign}<Sign kind={sign.kind} name={sign.name} title={sign.name} />{/if}</span>
     <span class="add">{#if chosen}<IconButton icon="add" label="Draw the law in the plane" disabled={session.full} onclick={() => drawLaw(session, i)} />{/if}</span>
   </li>
 {/snippet}
@@ -57,29 +56,22 @@
     /* Height of what stands below a formula. */
     --foot: 2.125rem;
   }
-  /* The formula has the whole width. Below it stand its share and, at the right, the sign of its limits. */
+  /* The formula has the whole width. Below it stand its share with the sign of its limits and, at the right, the plus. */
   .law {
     display: grid;
-    grid-template-columns: 1.375rem minmax(0, 1fr) auto var(--ctl);
+    grid-template-columns: 1.375rem minmax(0, 1fr) var(--ctl);
     align-items: end;
     gap: 0 12px;
     padding: 0 8px 0 16px;
-  }
-  .law > :global(.sign),
-  .add {
-    grid-row: 1;
-  }
-  .law > :global(.sign) {
-    grid-column: 3;
-    margin-bottom: calc(var(--foot) / 2 - 0.5625rem);
   }
   .sel {
     background: var(--raised);
     box-shadow: inset 3px 0 var(--ink);
   }
+  /* In line with the formula, or with the first of its lines. */
   .n {
     grid-row: 1;
-    align-self: center;
+    align-self: first baseline;
     justify-self: center;
     color: var(--ink3);
     font-size: 0.8125rem;
@@ -87,9 +79,10 @@
   .formula {
     grid-area: 1 / 2 / 2 / -1;
     display: grid;
+    align-self: first baseline;
     min-width: 0;
     min-height: var(--ctl);
-    padding: calc(7px * var(--gap)) 0 0;
+    padding: calc(7px * var(--gap)) 0 var(--foot);
     border: 0;
     background: none;
     text-align: left;
@@ -102,14 +95,21 @@
   .weak .formula {
     color: var(--ink2);
   }
-  .share {
+  .limits {
+    grid-area: 1 / 2;
     display: flex;
     align-items: center;
+    gap: 8px;
     height: var(--foot);
     color: var(--ink2);
+    /* A press chooses the law, and only the sign has words of its own. */
+    pointer-events: none;
+  }
+  .limits > :global(.sign) {
+    pointer-events: auto;
   }
   .add {
-    grid-column: 4;
+    grid-area: 1 / 3;
     margin: 0 0 calc((var(--foot) - var(--ctl)) / 2) -8px;
     height: var(--ctl);
   }

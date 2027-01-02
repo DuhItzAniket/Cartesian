@@ -13,9 +13,11 @@
     disabled?: boolean;
     /** Number and colour of the equation that the button is about, in its corner. */
     equation?: { readonly number: number; readonly colour: number } | null;
+    /** Reached with Tab. Without it the keyboard needs another way. */
+    tabbed?: boolean;
     onclick: (e: MouseEvent) => void;
   }
-  let { icon, label, shortcut, hint, pressed, disabled = false, equation = null, onclick }: Props = $props();
+  let { icon, label, shortcut, hint, pressed, disabled = false, equation = null, tabbed = true, onclick }: Props = $props();
 </script>
 
 <button
@@ -24,6 +26,7 @@
   aria-label={label}
   title={`${hint ?? label}${shortcut ? ` (${shortcut})` : ""}`}
   aria-pressed={pressed}
+  tabindex={tabbed ? undefined : -1}
   {disabled}
   {onclick}
 >

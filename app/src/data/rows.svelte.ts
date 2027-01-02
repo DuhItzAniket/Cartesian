@@ -1,12 +1,17 @@
 import type { Notice } from "../session.svelte.ts";
 import { isEmpty, type Project } from "../project/project.ts";
 import { changeData, MOST_PAIRS, newData, type Data } from "./data.ts";
-import { readNumber, readTable, TableError, takeColumns, type Table } from "./table.ts";
+import { isAmbiguous, readNumber, readTable, TableError, takeColumns, type Table } from "./table.ts";
 
 type Columns = Data["columns"];
 /** x, y and the uncertainty of y as they were typed. */
 export type Row = readonly [string, string, string];
 const BLANK: Row = ["", "", ""];
+
+export interface Unfinished {
+  readonly rows: readonly Row[];
+  readonly weighted: boolean;
+}
 
 export interface RowsHost {
   readonly project: Project;
@@ -25,6 +30,10 @@ export interface Asked {
 }
 
 export const cellText = (value: number) => String(value).replaceAll("-", "\u2212");
+/** A number stands in the table as it was read, with a point, so that nobody takes 1,234 for more than a thousand. */
+const asRead = (text: string) => (readNumber(text) === null ? text : text.trim().replace(",", "."));
+/** Words in a file are missing values if at least so many rows are whole without them, and at least half of all. */
+const LEAST_WHOLE = 3;
 /** Nothing typed, all numbers there, or one missing or not readable. */
 export type RowState = "blank" | "whole" | "short";
 
@@ -94,9 +103,18 @@ export class RowsWork {
     return (this.#own && this.#left.get(this.#own)) ?? [];
   }
 
-  type(row: number, column: number, text: string): void {
-    if ((this.rows[row]?.[column] ?? "") === text) return;
+  /** Returns what stands in the cell then. */
+  type(row: number, column: number, typed: string): string {
+    const text = asRead(typed);
+    if ((this.rows[row]?.[column] ?? "") === text) return text;
     this.#write([[row, column, text]]);
+    this.#tell([typed]);
+    return text;
+  }
+  /** What a comma was taken for, where it could mean something else. */
+  #tell(texts: readonly string[]): void {
+    const commas = texts.filter((t) => t.includes(","));
+    if (commas.length > 0 && commas.every(isAmbiguous)) this.#host.say?.({ text: `${commas[0].trim()} was read as ${asRead(commas[0])}.` });
   }
 
   /** Fills cells from this one on. Returns false if the text is a single value, which the field takes by itself. */
@@ -104,7 +122,8 @@ export class RowsWork {
     const lines = text.replace(/[\r\n]+$/, "").split(/\r\n|\r|\n/);
     // A column copied from a program for tables has no divider.
     if (lines.length > 1 && lines.every((l) => l.trim() === "" || readNumber(l) !== null)) {
-      this.#write(lines.map((l, i) => [row + i, column, l.trim()] as const));
+      this.#write(lines.map((l, i) => [row + i, column, asRead(l.trim())] as const));
+      this.#tell(lines);
       return true;
     }
     if (lines.length < 2 && !/[\t;]|\d\s+[-+\u2212.\d]/.test(text.trim())) return false;
@@ -153,6 +172,26 @@ export class RowsWork {
     this.#host.change(changeData(project, { ...data, labels: data.labels.map((l, i) => (i === column ? label : l)) }));
   }
 
+  /** Rows that lack a number are in no project. This is what the copy on the device keeps of them, or null if there are none. */
+  get unfinished(): Unfinished | null {
+    const { rows, weighted } = this;
+    const open = rows.some((r) => this.stateOf(r) === "short") || (weighted && this.#own?.length !== 3 && rows.some((r) => r[2].trim() !== ""));
+    return open ? { rows, weighted } : null;
+  }
+  /** Brings them back, if the rows that are whole are still those of the project. */
+  bring(kept: Unfinished): void {
+    const { data, document } = this.#host.project;
+    const areRows = Array.isArray(kept?.rows) && kept.rows.length <= MOST_PAIRS && kept.rows.every((r) => Array.isArray(r) && r.length === 3 && r.every((t) => typeof t === "string"));
+    if (!areRows) return;
+    const whole = kept.rows.filter((r) => this.stateOf(r) === "whole").map((r) => r.map(readNumber));
+    const columns = (data?.columns ?? [[], []]).map((_, c) => whole.map((r) => r[c]!));
+    if (!same(columns, data?.columns ?? [[], []])) return;
+    this.rows = kept.rows;
+    this.weighted = kept.weighted === true;
+    this.open = true;
+    [this.#own, this.#document] = [data?.columns ?? null, document];
+  }
+
   // Tables from elsewhere ----------------------------------------------------------------------------
 
   async openFile(): Promise<void> {
@@ -177,8 +216,22 @@ export class RowsWork {
       return true;
     } catch (error) {
       if (!(error instanceof TableError)) throw error;
-      this.#say(`${name}: ${error.message}`);
-      return false;
+      // Too many points are no matter of words.
+      const table = error.line === null ? null : this.#withWords(text);
+      if (table) this.asked = { name, text, table, sample: null };
+      else this.#say(`${name}: ${error.message}`);
+      return table !== null;
+    }
+  }
+  /** A table with words in some of its cells. Somebody has to see the rows that are left out for them. Null if it is none. */
+  #withWords(text: string): Table | null {
+    try {
+      const table = readTable(text, undefined, true);
+      const whole = table.lines.filter((_, i) => table.columns.filter((c) => c[i] !== null).length >= 2).length;
+      return !table.ambiguous && whole >= LEAST_WHOLE && 2 * whole >= table.lines.length ? table : null;
+    } catch (error) {
+      if (!(error instanceof TableError)) throw error;
+      return null;
     }
   }
 

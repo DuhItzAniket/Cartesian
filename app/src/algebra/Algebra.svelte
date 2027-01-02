@@ -12,7 +12,7 @@
   import { count, unbroken } from "../plot/words.ts";
   import type { Equation } from "../project/project.ts";
   import { copied, messageOf, type Session } from "../session.svelte.ts";
-  import { differenceOf } from "./forms.ts";
+  import { differenceOf, isShorter } from "./forms.ts";
   import Pieces from "./Pieces.svelte";
   import Steps from "./Steps.svelte";
 
@@ -25,17 +25,17 @@
   let last = untrack(() => work.shownFor(equation)!);
   const shown = $derived((last = work.shownFor(equation) ?? last));
   const answer = $derived(shown.answer);
-  const result = $derived(answer.kind === "simplified" ? (answer.result.changed ? answer.result : null) : answer.kind === "derivative" ? answer.result : null);
+  const reading = $derived(session.reading(equation.text, equation.place));
+  /** A form that is no shorter on paper is no answer to what was asked. */
+  const shorter = $derived(answer.kind === "simplified" && answer.result.changed && (!reading?.ok || isShorter(answer.result.tree, reading.tree)));
+  const result = $derived(answer.kind === "simplified" ? (shorter ? answer.result : null) : answer.kind === "derivative" ? answer.result : null);
   const claim = $derived(answer.kind === "derivative" ? derivativeClaim(answer.result) : null);
   const name = $derived(shown.action === "simplify" ? `Equation ${number} simplified` : `Derivative of equation ${number}`);
 
   /** The steps of a simplification, or the sentences about a derivative. */
   let open = $state(false);
   let region: HTMLElement;
-  const from = $derived.by(() => {
-    const reading = session.reading(equation.text, equation.place);
-    return answer.kind === "simplified" && answer.result.difference && reading?.ok ? differenceOf(reading.tree) : null;
-  });
+  const from = $derived(answer.kind === "simplified" && answer.result.difference && reading?.ok ? differenceOf(reading.tree) : null);
 
   // The answer is what somebody waits for, so it comes into sight and is read out. Who types meanwhile is left alone.
   $effect(() => {
@@ -116,7 +116,6 @@
           <span class="where" data-test="conditions">{#each result.conditions as condition, i (i)}<span><Pieces tree={condition} />{i < result.conditions.length - 1 ? "," : ""}</span>{" "}{/each}</span>
         {/if}
       </div>
-      <IconButton icon="close" label="Close" onclick={close} />
     </div>
     <div class="line under">
       <button type="button" class="basis" aria-expanded={open} title={claim?.sentences[0]} onclick={() => (open = !open)}>
@@ -129,7 +128,14 @@
         {/if}
         <span class={["fold", { open }]}><Icon name="down" size={18} /></span>
       </button>
-      {#if !claim}{@render take()}{/if}
+      <!-- Beside the words or below them, and above what the fold opens, so that it moves nothing out of reach. -->
+      <span class="take">
+        {#if result.text !== null}
+          <button type="button" class="btn" title="Replace equation {number}" onclick={() => leaving(() => work.replace())}>Replace</button>
+          <button type="button" class="btn" title="Add as an equation" onclick={() => leaving(() => work.add())}>Add</button>
+        {/if}
+        <IconButton icon="close" label="Close" onclick={close} />
+      </span>
     </div>
     {#if open}
       <div class="more">
@@ -143,19 +149,8 @@
         {/if}
       </div>
     {/if}
-    <!-- The words of a comparison need the whole line. -->
-    {#if claim && result.text !== null}<div class="line">{@render take()}</div>{/if}
   {/if}
 </section>
-
-{#snippet take()}
-  {#if result?.text}
-    <span class="take">
-      <button type="button" class="btn" title="Replace equation {number}" onclick={() => leaving(() => work.replace())}>Replace</button>
-      <button type="button" class="btn" title="Add as an equation" onclick={() => leaving(() => work.add())}>Add</button>
-    </span>
-  {/if}
-{/snippet}
 
 <style>
   .algebra {
@@ -184,6 +179,7 @@
     width: 1.375rem;
   }
   .result {
+    padding-right: 8px;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -246,9 +242,9 @@
   .take {
     display: flex;
     gap: 8px;
-    margin: 0 8px 0 auto;
+    margin-left: auto;
   }
-  .take .btn {
+  .take .btn:not(:last-child) {
     padding: 0 0.625rem;
   }
   .more {

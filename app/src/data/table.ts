@@ -52,7 +52,8 @@ const grouped: Record<Decimal, RegExp> = {
 };
 /** Digits with both signs, in any order. */
 const mixed = new RegExp(`^[+-]?(?=[\\d.,]*\\d)(?=[\\d.,]*,)(?=[\\d.,]*\\.)[\\d.,]+${exponent}$`);
-const missing = /^(?:|n\/?a|nan|null|-|–|—)$/i;
+/** Nothing, or one of the signs that programs and people put in place of a value that is not there. */
+const missing = /^(?:|n\/?a|nan|null|[-–—]+|[.?*])$/i;
 
 const isNumber = (field: string) => plain.point.test(field) || plain.comma.test(field) || mixed.test(field);
 const numberOf = (field: string, decimal: Decimal) => Number(decimal === "comma" ? field.replaceAll(".", "").replace(",", ".") : field.replaceAll(",", ""));
@@ -100,7 +101,7 @@ function unitIn(name: string, unit: string): string {
 }
 
 /** Reads the lines with one divider. Null if no line holds two numbers then. */
-function readWith(divider: Divider, content: readonly { number: number; text: string }[], forced: Decimal | undefined): Table | null {
+function readWith(divider: Divider, content: readonly { number: number; text: string }[], forced: Decimal | undefined, lenient: boolean): Table | null {
   const all: Line[] = content.map(({ number, text }) => ({ number, fields: split(text, divider) })).filter((l) => l.fields.some((f) => f !== ""));
   let start = all.slice(0, MOST_HEADER).findIndex((l) => l.fields.filter(isNumber).length >= 2);
   if (start < 0) return null;
@@ -110,14 +111,14 @@ function readWith(divider: Divider, content: readonly { number: number; text: st
   while (incomplete(all[start - 1])) start--;
   const rows = all.slice(start);
   // Up to the first line of another width or with a word, so that the error is about that line.
-  const wrong = rows.findIndex((l) => l.fields.length !== width || l.fields.some((f) => !isNumber(f) && !missing.test(f)));
+  const wrong = rows.findIndex((l) => l.fields.length !== width || (!lenient && l.fields.some((f) => !isNumber(f) && !missing.test(f))));
   const decimal = forced ?? decimalOf(wrong < 0 ? rows : rows.slice(0, wrong));
   const columns: (number | null)[][] = Array.from({ length: width }, () => []);
   for (const { number, fields } of rows) {
     if (fields.length !== width) throw new TableError(`${fields.length} ${fields.length === 1 ? "column" : "columns"}, but ${width} in the lines before.`, number);
     fields.forEach((field, c) => {
       const known = plain[decimal].test(field) || (forced !== undefined && grouped[decimal].test(field));
-      if (!known && !missing.test(field)) throw new TableError(`"${shown(field)}" is not a number${isNumber(field) ? ` with a decimal ${decimal}` : ""}.`, number);
+      if (!known && !missing.test(field) && !(lenient && !isNumber(field))) throw new TableError(`"${shown(field)}" is not a number${isNumber(field) ? ` with a decimal ${decimal}` : ""}.`, number);
       const value = known ? numberOf(field, decimal) : null;
       if (value !== null && !Number.isFinite(value)) throw new TableError(`"${shown(field)}" is too large.`, number);
       columns[c].push(value);
@@ -144,9 +145,9 @@ const shown = (field: string) => (field.length > 40 ? `${field.slice(0, 40)}…`
 /**
  * Reads a table whose columns are parted by semicolons, tabs, commas or white space. The first divider counts with which
  * every line below the first numbers has equally many columns. `decimal` says how to read a table that is `ambiguous`.
- * Throws a `TableError` that names the line.
+ * Throws a `TableError` that names the line. `lenient`: a word among the numbers is a missing value.
  */
-export function readTable(text: string, decimal?: Decimal): Table {
+export function readTable(text: string, decimal?: Decimal, lenient = false): Table {
   if (text.length > LONGEST) throw new TableError("The table is too large.");
   const content = text
     .replace(/^\ufeff/, "")
@@ -156,7 +157,7 @@ export function readTable(text: string, decimal?: Decimal): Table {
   let failure: TableError | null = null;
   for (const divider of dividers) {
     try {
-      const table = readWith(divider, content, decimal);
+      const table = readWith(divider, content, decimal, lenient);
       if (table) return table;
     } catch (error) {
       if (!(error instanceof TableError)) throw error;
@@ -174,6 +175,9 @@ export function readNumber(text: string): number | null {
   const value = decimal ? numberOf(field, decimal) : Number.NaN;
   return Number.isFinite(value) ? value : null;
 }
+
+/** A number whose comma could part thousands as well, such as 1,234. Alone it is read with a decimal comma. */
+export const isAmbiguous = (text: string) => grouped.point.test(cleaned(text)) && readNumber(text) !== null;
 
 const uncertainty = /^(?:σ|sigma|s|sd|std|stderr|err|error|u|unc|uncertainty|±|d_?y|Δ_?y)(?![\p{L}\p{N}])/iu;
 

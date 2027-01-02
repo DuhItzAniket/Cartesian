@@ -60,7 +60,6 @@
         <dt>{@render letter("R")}²</dt><dd>{shareOf(law).slice(3)}</dd>
         <dt>rms</dt><dd>{number(law.deviation)}</dd>
         {#if law.chiSquared !== null}<dt>{@render letter("\u03c7")}²/{@render letter("\u03bd")}</dt><dd>{number(law.chiSquared)}</dd>{/if}
-        <dt title="Smaller is better. Only differences have a meaning.">{@render letter("J")}</dt><dd>{number(law.score)}</dd>
         {#each law.constants as c, i (i)}<dt>{law.constants.length > 1 ? `Constant ${i + 1}` : "Constant"}</dt><dd>{exact(c)}</dd>{/each}
         {#if result.offset !== 0}<dt>{@render letter("x")} is counted from</dt><dd>{exact(result.offset)}</dd>{/if}
       </dl>
@@ -82,6 +81,7 @@
     <section class="sec">
       <details>
         <summary><Icon name="right" />How it was computed</summary>
+        {#if law}<dl class="kv"><dt title="Smaller is better. Only differences have a meaning.">{@render letter("J")}</dt><dd>{number(law.score)}</dd></dl>{/if}
         <p class="origin s m" data-test="provenance">{result.method}, statistics {result.state}, engine {result.engineVersion}. {result.place}. {milliseconds(result.engineMilliseconds)}.</p>
       </details>
     </section>

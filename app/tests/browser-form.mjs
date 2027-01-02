@@ -809,13 +809,22 @@ export const formSingle = {
     const { page } = t;
     await add(t, "y = a x");
     const value = page.getByRole("textbox", { name: "Value of a" });
-    for (const [typed, long] of [["0.000012345", true], ["1.23456789", true], ["-12345.678", true], ["1.25", false]]) {
+    for (const typed of ["0.000012345678", "1.23456789012", "-12345.678901234", "62.873456789", "-0.0444913456", "1406.9040393239127", "1.25"]) {
       await value.fill(typed);
       await value.press("Enter");
-      await field(page, 1).count();
+      const whole = typed.replace("-", "\u2212");
+      assert.equal(await value.inputValue(), whole, "a field in use has all digits");
       await value.evaluate((e) => e.blur());
-      const shown = await value.evaluate((e) => [e.value, e.title, getComputedStyle(e).textOverflow]);
-      assert.deepEqual(shown, [typed.replace("-", "\u2212"), long ? typed.replace("-", "\u2212") : "", "ellipsis"]);
+      const [shown, title, over] = await value.evaluate((e) => [e.value, e.title, e.scrollWidth - e.clientWidth]);
+      assert.equal(over, 0);
+      if (shown === whole) assert.equal(title, "");
+      else {
+        // The digits that fit, at least six of those that count if they are no leading zeros, and never a point before the dots.
+        assert.equal(title, whole);
+        assert.match(shown, /^\u2212?\d+\.\d+\u2026$/);
+        assert.ok(whole.startsWith(shown.slice(0, -1)));
+        if (Math.abs(Number(typed)) >= 1) assert.ok(shown.replace(/\D/g, "").length >= 6, shown);
+      }
     }
     await finish(t);
     // Three columns of a table in the narrow sheet of a tablet have room for the pressures of Boyle.

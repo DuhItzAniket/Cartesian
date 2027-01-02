@@ -126,9 +126,10 @@ export interface KeptAxes {
  * cross is left out as a whole. With `kept` something moves: the numbers go with the plane, and which of them are there is
  * not decided again before the picture is at rest. Otherwise they would jump and blink with every step of a slider.
  *
- * An axis that would have no scale this way takes the other places of `axes`, also in line with the ticks.
+ * An axis that would have no scale this way takes the other places of `axes`, also in line with the ticks. So does one that
+ * would keep less than the share `least` of its numbers.
  */
-export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null): { axes: Axes; kept: KeptAxes } {
+export function screenAxes(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptAxes | null = null, least = 0): { axes: Axes; kept: KeptAxes } {
   const on: Plot = { view, size, fontSize, measure, fixed: true };
   const usual = gridStep(unitsOf(view, size), APART_ON_SCREEN * fontSize);
   const everywhere = { at: new Map<string, number>(), hidden: new Set<string>() };
@@ -142,7 +143,7 @@ export function screenAxes(view: View, size: Size, fontSize: number, measure: (t
     const all = (): boolean => true;
     return { axes: { ...grid(view, usual), bottom: lowerNumbers(on, kept.bottom.step, kept.bottom.place, all, kept.bottom), left: leftNumbers(on, kept.left.step, kept.left.place, all, kept.left), without: without(kept) }, kept };
   }
-  const found = placed(on, usual, free);
+  const found = placed(on, usual, free, least);
   const keep = (axis: Found, across: (n: AxisNumber) => number, numbers: typeof lowerNumbers): KeptAxis => {
     const at = new Map(axis.numbers.map((n) => [n.text, across(n)]));
     return { step: axis.step, place: axis.place, at, hidden: new Set(every(numbers, axis.step, axis.place).flatMap((n) => (at.has(n.text) ? [] : [n.text]))) };
@@ -157,15 +158,16 @@ export interface KeptScales {
 }
 /**
  * The same for a picture in which each axis has a scale of its own, such as that of a run or of data, and so a step of its
- * own.
+ * own. `least`: share of the upright numbers below which they stand elsewhere. Only beside a curve that runs along the
+ * border, such as 1/x, and not beside a path that crosses it here and there.
  */
-export function axesOfScales(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptScales | null = null): { axes: Axes; kept: KeptScales } {
+export function axesOfScales(view: View, size: Size, fontSize: number, measure: (text: string) => number, free: Free, kept: KeptScales | null = null, least = 0): { axes: Axes; kept: KeptScales } {
   const lower = screenAxes(view, size, fontSize, measure, free, kept?.lower);
   const half = 0.62 * fontSize;
   const taken = lower.axes.bottom.map(({ text, x, y }) => ({ left: x - measure(text) / 2 - 5, top: y - half, width: measure(text) + 10, height: 2 * half }));
   // The step follows from the scale across, so the upright axis is asked for in a view that has its own scale on both.
   const own = { ...view, xMin: 0, xMax: ((view.yMax - view.yMin) / size.height) * size.width };
-  const upright = screenAxes(own, size, fontSize, measure, without(free, taken), kept?.upright);
+  const upright = screenAxes(own, size, fontSize, measure, without(free, taken), kept?.upright, least);
   const { step, gridX, bottom } = lower.axes;
   const { gridY, left } = upright.axes;
   return {
@@ -193,7 +195,7 @@ function grid(view: View, step: number): Pick<Axes, "step" | "gridX" | "gridY"> 
   return { step, gridX: gridLines(view.xMin, view.xMax, step).filter((v) => !isAxis(v)), gridY: gridLines(view.yMin, view.yMax, step).filter((v) => !isAxis(v)) };
 }
 
-function placed(on: Plot, usual: number, free: Free): Axes & { readonly lower: Found; readonly upright: Found } {
+function placed(on: Plot, usual: number, free: Free, least = 0): Axes & { readonly lower: Found; readonly upright: Found } {
   const { view, fontSize, measure } = on;
   const closer = gridStep(0.4 * usual, 1);
   const half = 0.62 * fontSize;
@@ -206,11 +208,16 @@ function placed(on: Plot, usual: number, free: Free): Axes & { readonly lower: F
   };
   const best = (numbers: typeof lowerNumbers): Found => {
     let most: Found = { step: usual, place: "near", numbers: [] };
+    let highest = 0;
     for (const place of ["near", "far", "inside"] as const) {
       for (const step of [usual, closer]) {
         const found = numbers(on, step, place, clear);
-        if (found.length > most.numbers.length) most = { step, place, numbers: found };
-        if (most.numbers.length >= 2) return most;
+        const share = least > 0 ? found.length / Math.max(1, numbers(on, step, "near", () => true).length) : 0;
+        if (found.length >= 2 && share > highest ? true : most.numbers.length < 2 && found.length > most.numbers.length) {
+          most = { step, place, numbers: found };
+          highest = share;
+        }
+        if (most.numbers.length >= 2 && highest >= least) return most;
       }
     }
     return most;

@@ -3,6 +3,7 @@
 //
 // The line below the picture shows `word` and `rest`; its box and Details show `sentences` as well. A limit that changes the
 // meaning of the word stands in `rest`. It may be shorter there than in the sentence, but not missing and not stronger.
+import { NOT_LOADED } from "./engine/types.ts";
 import type { Derivative, Evidence, Law, LawSign, LawsResult, RunPart, Simplified, SurfaceResult, System, TileBounds } from "./engine/types.ts";
 import { lineOf } from "./formula/text.ts";
 import { count, emptyShare } from "./plot/words.ts";
@@ -123,17 +124,20 @@ const interval = (ends: readonly [string, string]) => `[${ends.join(", ")}]`;
 /** "x ∈ [−5, 5]", "y ∈ [−4.5, 4.5]" */
 const rangeOf = ({ x, y }: { readonly x: readonly [string, string]; readonly y: readonly [string, string] }) => [`x \u2208 ${interval(x)}`, `y \u2208 ${interval(y)}`];
 
+/** What failed for want of a connection can be asked for again. */
+const again = (message: string): Partial<Claim> => (message === NOT_LOADED ? { action: { kind: "resume", label: "Try again" } } : {});
+
 /** An entry that has no result, in the plane as in space. */
-function without(state: State, what: string, n: number, again: string, about: Pick<Claim, "subject">): Claim | null {
+function without(state: State, what: string, n: number, anew: string, about: Pick<Claim, "subject">): Claim | null {
   switch (state.kind) {
     case "problem":
       return claim("error", "No result", [], [`Equation ${n} is not computed until it can be read.`], about);
     case "refused":
-      return claim("error", "No result", [state.message], [], about);
+      return claim("error", "No result", [state.message], [], { ...about, ...again(state.message) });
     case "hidden":
       return claim("hidden", "Hidden", [], [`${what} ${n} is not drawn and not computed.`], about);
     case "stopped":
-      return claim("stopped", "Stopped", [], [`There is no result for equation ${n}.`], { ...about, action: { kind: "resume", label: again } });
+      return claim("stopped", "Stopped", [], [`There is no result for equation ${n}.`], { ...about, action: { kind: "resume", label: anew } });
     default:
       return null;
   }
@@ -261,7 +265,7 @@ export const basisOfSection = ({ axis, names }: Pick<Cut, "axis" | "names">): st
 // Runs -----------------------------------------------------------------------------------------------
 
 /** What the engine refused, in its words. */
-export const faultClaim = (message: string): Claim => claim("error", "No result", [message], []);
+export const faultClaim = (message: string): Claim => claim("error", "No result", [message], [], again(message));
 /** A system that cannot be read. The reason stands at its line. */
 export const UNREAD: Claim = claim("error", "No result", [], ["The system is not computed until it can be read."]);
 
@@ -340,8 +344,8 @@ export function runClaim(part: RunPart, { system, moving, halted = false }: OfRu
   sentences.push(...warned.map((w) => `${w.word}. ${w.more}`));
   if (end) sentences.unshift(`${end.whole}.`);
   const sign = broken || weak || !followed || warned.length > 0 ? "warning" : evidence === "Measured" ? "measured" : "preview";
-  const again = done && comparisonLeftOut ? ({ action: { kind: "compare", label: "Compare" } } as const) : {};
-  return claim(sign, evidence, rest, sentences, again);
+  const compare = done && comparisonLeftOut ? ({ action: { kind: "compare", label: "Compare" } } as const) : {};
+  return claim(sign, evidence, rest, sentences, compare);
 }
 
 // Laws -----------------------------------------------------------------------------------------------
@@ -409,9 +413,9 @@ export const LONGEST_SEARCH = 10;
 export const unchangedText = ({ stop }: Pick<Simplified, "stop">): string =>
   stop === "saturated" ? "No shorter form found" : stop === "unsupported" ? "Not searched: a number in it is not finite" : "No shorter form found, search stopped at its limit";
 
-/** Steps are no evidence of their own kind. They have a number and this sentence, and no word. */
-export const stepsSentence = ({ steps, conditions, stop }: Pick<Simplified, "steps" | "conditions" | "stop">) =>
-  `${count(steps.length, "step")}, replayed by this application, not by Lean. Both forms are equal wherever both are defined${conditions.length > 0 ? " and the conditions beside the result hold" : ""}.${stop === "limit" || stop === "proof" ? " The search stopped at its limit." : ""}`;
+/** Steps are no evidence of their own kind. They have a number, which stands above, and this sentence, and no word. */
+export const stepsSentence = ({ conditions, stop }: Pick<Simplified, "conditions" | "stop">) =>
+  `Replayed by this application, not by Lean. Both forms are equal wherever both are defined${conditions.length > 0 ? " and the conditions beside the result hold" : ""}.${stop === "limit" || stop === "proof" ? " The search stopped at its limit." : ""}`;
 
 /** The new equation takes the place of the former one or stands below it, and its formula cannot carry the conditions. */
 export const drawnBeyond = (kind: "simplified" | "derivative", conditions: readonly string[]) =>

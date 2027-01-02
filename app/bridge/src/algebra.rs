@@ -407,16 +407,26 @@ pub fn simplify(
     }
     let result = shown(&certificate.optimized);
     let written = state(reading, &side, &result);
+    let conditions = possible(conditions::erased(&certificate, shown))?;
     Ok(Some(Simplified {
         changed,
         difference,
         text: typed(&formula, &side, &result, &written.text),
         written,
-        conditions: conditions::erased(&certificate, shown),
+        conditions,
         certificate,
         report,
         names: reading.names(),
     }))
+}
+
+/// A result that holds nowhere is none.
+fn possible(conditions: Vec<Condition>) -> Result<Vec<Condition>, Error> {
+    if conditions.iter().any(Condition::is_impossible) {
+        let message = "The formula has no value.";
+        return Err(Error::new(ErrorKind::Expression, message));
+    }
+    Ok(conditions)
 }
 
 /// Derives the function of an equation by the letter with this number in [`slopes`]. `None` if `stopped`
@@ -442,6 +452,7 @@ pub fn derivative(
     let Some(slope) = slope(e, &letter, stopped)? else {
         return Ok(None);
     };
+    let conditions = possible(conditions::lost(e, &slope))?;
     let (compared, without_value, largest) = compare(e, &slope, &letter)?;
     if without_value >= FEWEST_POINTS && compared < FEWEST_POINTS {
         let message = "No usable formula for this derivative.";
@@ -456,7 +467,7 @@ pub fn derivative(
             formula.reading.names().written(&slope),
         ),
         text: typed(&formula, &side, &slope, &equation.text),
-        conditions: conditions::lost(e, &slope),
+        conditions,
         compared,
         without_value,
         largest: (compared >= FEWEST_POINTS).then_some(largest),

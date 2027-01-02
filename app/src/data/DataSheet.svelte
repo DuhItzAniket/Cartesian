@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import Dialog from "../parts/Dialog.svelte";
   import { fadeBelow } from "../parts/fade.ts";
   import Icon from "../parts/Icon.svelte";
@@ -17,10 +18,20 @@
   const small = $derived(layout === "phone" || layout === "flat");
   /** In a small window the table needs all of it. Elsewhere it stands beside its points, and at first in place of them. */
   const beside = $derived(!small && (table.open || !data));
+  /** Find law and Stop change places, and then the first law takes over. The keyboard goes with them. */
+  let first: HTMLElement;
+  $effect.pre(() => {
+    void search.kind;
+    if (untrack(() => !first?.contains(document.activeElement) || !document.activeElement?.classList.contains("last"))) return;
+    void tick().then(() => (first.querySelector<HTMLElement>(".last") ?? first.parentElement?.querySelector<HTMLElement>('.law [aria-pressed="true"]') ?? document.querySelector<HTMLElement>("[data-test=line] button"))?.focus());
+  });
+  const empty = $derived(!data && table.rows.length === 0);
 </script>
 
-<div class="sheet">
-  <div class="first">
+{#snippet examples()}<div class="examples"><DataExamples {session} /></div>{/snippet}
+
+<div class={["sheet", { empty }]}>
+  <div class="first" bind:this={first}>
     {#if data}
       <button type="button" class="btn points" title={data.name} aria-pressed={table.open} onclick={() => (table.open = !table.open)}><Icon name="table" />{count(data.columns[0].length, "point")}</button>
       <IconButton icon="folder" label="Open data" onclick={() => void table.openFile()} />
@@ -31,9 +42,11 @@
       {#if small}<button type="button" class="btn" onclick={() => (table.open = true)}><Icon name="table" />Table</button>{/if}
     {/if}
   </div>
+  <!-- Below the picture of an upright window there is no room for both, and the example is what a new user looks for. -->
+  {#if empty && layout === "upright"}{@render examples()}{/if}
   {#if beside}<div class={["beside", { short: !data }]}><DataTable {session} /></div>{/if}
   {#if !beside && data}<div class="scroll" {@attach fadeBelow}><LawList {session} /></div>{/if}
-  {#if !data && table.rows.length === 0}<div class="examples"><DataExamples {session} /></div>{/if}
+  {#if empty && layout !== "upright"}{@render examples()}{/if}
 </div>
 
 {#if small && table.open}
@@ -75,12 +88,16 @@
     flex: 1;
     min-height: 0;
   }
+  /* Nothing of it lies over what follows: the whole sheet scrolls. */
+  .empty {
+    overflow: hidden auto;
+  }
   .short {
-    flex: 0 1 auto;
+    flex: none;
   }
   .examples {
     --across: 2;
-    overflow: auto;
+    flex: none;
     padding: 12px 16px 16px;
   }
   :global(:is([data-layout="upright"], [data-layout="phone"], [data-layout="flat"])) .examples {

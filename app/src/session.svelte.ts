@@ -1,7 +1,7 @@
 import { files } from "#files";
 import { AlgebraWork } from "./algebra/work.svelte.ts";
 import { settings } from "./appearance/settings.svelte.ts";
-import { PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds, type View } from "./engine/types.ts";
+import { NOT_LOADED, PlotError, type Box, type Engine, type Formula, type FormulaNode, type PlotRequest, type PlotResult, type PolytopeKind, type PolytopeResult, type Problem, type Reading, type SurfaceResult, type Tile, type TileBounds, type View } from "./engine/types.ts";
 import { addRecent, keep, load, recentFiles, type Recent } from "./files/store.ts";
 import { changeData, extentOf, type Data } from "./data/data.ts";
 import { LawsWork } from "./data/work.svelte.ts";
@@ -211,6 +211,12 @@ export class Session {
     files.forget();
     if (kept?.saved) this.#file(null);
     this.#touched = false;
+    try {
+      const rows = load("rows");
+      if (rows !== null) this.laws.table.bring(JSON.parse(rows));
+    } catch {
+      // Damaged rows are no reason not to start.
+    }
   }
 
   // Changes ------------------------------------------------------------------------------------------
@@ -223,6 +229,7 @@ export class Session {
 
   /** A change that nobody made, such as a view that follows a result. There is nothing to undo. */
   amend(next: Project): void {
+    this.#began.set(next, this.#began.get(this.project) ?? this.project.picture);
     this.#history.amend(next);
     this.#take();
   }
@@ -240,8 +247,14 @@ export class Session {
     this.#afterJump();
   }
 
+  /** The picture in which a state was made. Until the next change somebody may have looked at others. */
+  readonly #began = new WeakMap<Project, OpenPicture>();
+
   redo(): void {
     this.#history.redo();
+    const { present } = this.#history;
+    const picture = this.#began.get(present) ?? present.picture;
+    if (picture !== present.picture) this.#history.amend({ ...present, picture });
     this.#afterJump();
   }
 
@@ -738,6 +751,15 @@ export class Session {
     this.follow();
   }
 
+  /** What failed because a part of the engine did not come is asked for again as soon as there is a connection. */
+  retry = (): void => {
+    for (const { id } of this.entries) {
+      const state = this.states.get(id);
+      if (state?.kind === "refused" && state.message === NOT_LOADED) this.resume(id);
+    }
+    this.simulation.retry();
+  };
+
   state(e: Equation): State {
     if (e.shape) return this.space.state(e);
     if (e.text.trim() === "") return { kind: "empty" };
@@ -938,7 +960,9 @@ export class Session {
   goTo(picture: OpenPicture): void {
     if (picture === this.picture) return;
     this.#leavePicture();
-    this.change({ ...this.project, picture });
+    // Looking is no work: Undo leads back to the last change, and to the picture in which it was made.
+    this.amend({ ...this.project, picture });
+    this.#touched = true;
     this.#reselect();
   }
 
@@ -1128,6 +1152,8 @@ export class Session {
 
   /** The application goes into the background, where the system may end it. Keeps the steps for Undo as well. */
   rest(): void {
+    const { unfinished } = this.laws.table;
+    keep("rows", unfinished && JSON.stringify(unfinished));
     if ((this.blank && this.#unread) || !this.#touched) return;
     this.#touched = false;
     this.autosave();

@@ -3,6 +3,7 @@
   import Formula from "../formula/Formula.svelte";
   import { hasMath, lineOf } from "../formula/text.ts";
   import FormulaLine from "../parts/FormulaLine.svelte";
+  import { focusEntry } from "../parts/focus.ts";
   import Icon from "../parts/Icon.svelte";
   import Menu, { type MenuItem } from "../parts/Menu.svelte";
   import { copied, type Session } from "../session.svelte.ts";
@@ -51,6 +52,7 @@
     const before = session.project;
     sim.setLines(sim.lines.filter((_, i) => i !== line));
     session.say({ text: `Deleted: ${spoken}`, undoTo: before });
+    void focusEntry(element?.parentElement, line);
   }
 
   let element: HTMLElement;

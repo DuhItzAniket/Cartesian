@@ -4,6 +4,7 @@ import { lawsCall } from "./packed-laws.ts";
 import { arrowsCall, closeCall, moreCall, openCall, restoreCall, saveCall, systemCall } from "./packed-run.ts";
 import { cutCall, polytopeCall, surfaceCall } from "./packed-space.ts";
 import {
+  NOT_LOADED,
   PlotError,
   type ArrowsRequest,
   type Coordinates,
@@ -34,6 +35,9 @@ const keeping: readonly LaneName[] = ["shapes", "runs"];
 /** What this class needs of a worker, so that the tests can replace it. */
 export type WorkerLike = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
 
+/** Milliseconds after the first answer, when the page has its first picture. */
+const IDLE = 400;
+
 /** Plots that run at the same time, if the device has processors for them. */
 const MOST_PLOTTERS = 3;
 
@@ -52,8 +56,12 @@ export class WasmEngine implements Engine {
   readonly #waiting: Record<LaneName, Job[]> = { quick: [], plots: [], shapes: [], laws: [], runs: [] };
   #nextId = 1;
 
-  /** `load` is called for the first request, and again for the next one if it failed. */
-  constructor(load: () => Promise<WebAssembly.Module>, createWorker: () => WorkerLike, plotters?: number) {
+  /** A worker of every kind is opened after the first answer. Otherwise Space, a run or a search would need the network long after the page was loaded. */
+  #ahead: boolean;
+
+  /** `load` is called for the first request, and again for the next one if it failed. `ahead`: see above. */
+  constructor(load: () => Promise<WebAssembly.Module>, createWorker: () => WorkerLike, plotters?: number, ahead = false) {
+    this.#ahead = ahead;
     this.#load = load;
     this.#createWorker = createWorker;
     const processors = globalThis.navigator?.hardwareConcurrency ?? 2;
@@ -153,7 +161,8 @@ export class WasmEngine implements Engine {
       const id = lane.running?.id;
       worker.terminate();
       lane.worker = null;
-      const error = new PlotError("internal", `The engine stopped: ${event.message}`);
+      // Without words it is the script of the worker that did not come.
+      const error = new PlotError("internal", event.message ? `The engine stopped: ${event.message}` : NOT_LOADED);
       if (id !== undefined) this.#finish(lane, id, { error });
     };
     worker.postMessage({ module } satisfies ToWorker);
@@ -185,6 +194,15 @@ export class WasmEngine implements Engine {
     lane.running = null;
     job.settle(outcome);
     this.#next();
+    if (this.#ahead && "value" in outcome) {
+      this.#ahead = false;
+      setTimeout(() => void this.#openAll(), IDLE);
+    }
+  }
+
+  async #openAll(): Promise<void> {
+    const module = await this.#loaded();
+    for (const [lane] of Object.values(this.#lanes)) if (!lane.worker && !lane.running) this.#open(lane, module);
   }
 
   #abort(job: Job, reason: unknown): void {

@@ -54,8 +54,15 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* What goes on in the next line stands a little further to the right. */
   .line > span {
-    display: inline-block;
+    display: block;
+    width: fit-content;
+    padding-left: 1em;
+    text-indent: -1em;
+  }
+  .line :global(math) {
+    text-indent: 0;
   }
   .line :global(math) {
     font-size: calc(1.22em * var(--shrink, 1));

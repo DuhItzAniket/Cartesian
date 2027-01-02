@@ -44,6 +44,7 @@ body { font: 400 var(--fs) / 1.4 var(--text); color: var(--ink); background: var
 h1, h2, h3 { font-size: var(--fs); font-weight: 600; line-height: 1.3; }
 b, strong { font-weight: 600; }
 math { font-family: var(--math); font-size: 1.22em; font-variant-numeric: normal; }
+msqrt { margin-right: calc(-1 * var(--behind-root, 0em)); }
 /* The bar of a root keeps clear of what stands below it. */
 msqrt > :first-child, mroot > :first-child { padding-top: 0.16em; }
 svg { display: block; }

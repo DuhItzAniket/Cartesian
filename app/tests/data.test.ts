@@ -5,10 +5,11 @@ import { extentOf, newData, type Data } from "../src/data/data.ts";
 import { boyle } from "../src/data/examples.ts";
 import { chartSvg, tableCsv } from "../src/data/figure.ts";
 import { between, panned, pointAt, viewOn, zoomed } from "../src/data/frame.ts";
-import { marksOf, roomFor, roundUp, stripIn, type Chart, type Mark } from "../src/data/marks.ts";
+import { marksOf, roomFor, roundUp, stripIn, viewOfPoints, type Chart, type Mark } from "../src/data/marks.ts";
 import { readTable } from "../src/data/table.ts";
 import { pointsBelow } from "../src/data/underlay.ts";
 import { figureSvg } from "../src/plot/figure.ts";
+import { mark, Occupancy } from "../src/plot/raster.ts";
 import { palettes } from "../src/appearance/palettes.ts";
 import type { Law } from "../src/engine/types.ts";
 import { wasmEngine } from "./helpers.ts";
@@ -51,12 +52,14 @@ type Of<K> = Extract<Mark, { kind: K }>;
 const only = <K extends Mark["kind"]>(marks: readonly Mark[], kind: K) => marks.filter((m): m is Of<K> => m.kind === kind);
 
 test("points, uncertainties, and numbers that nothing covers", () => {
-  const { picture, strip } = marksOf(chart(boyle), measure);
+  const { picture, points, strip } = marksOf(chart(boyle), measure);
   assert.deepEqual(strip, []);
-  const rings = only(picture, "ring");
+  // Over the curve, which would look as if it went through every ring.
+  const rings = only(points, "ring");
+  assert.equal(only(picture, "ring").length, 0);
   assert.equal(rings.length, 25);
   const texts = only(picture, "text");
-  assert.ok(["x", "y", "volume", "pressure (inHg)", "20", "100"].every((t) => texts.some((m) => m.text === t)), texts.map((m) => m.text).join());
+  assert.ok(["x", "y", "(volume)", "pressure (inHg)", "20", "100"].every((t) => texts.some((m) => m.text === t)), texts.map((m) => m.text).join());
   const boxes = texts.map((m) => ({ l: m.x, r: m.x + measure(m.text, m.size), t: m.y - 0.5 * m.size, b: m.y + 0.5 * m.size }));
   for (const [i, a] of boxes.entries()) {
     assert.ok(a.l >= 0 && a.r <= 800 && a.t >= 0 && a.b <= 400);
@@ -76,7 +79,7 @@ test("points, uncertainties, and numbers that nothing covers", () => {
   assert.ok(spans.length >= 2 && spans.every(([l], i) => i === 0 || l > spans[i - 1][1]), JSON.stringify(spans));
 
   const weighted = newData([[1, 2, 3], [5, 6, 7], [0.5, 0.25, 1]]);
-  const bars = (data: Data) => only(marksOf(chart(data, { numbers: false }), measure).picture, "line");
+  const bars = (data: Data) => only(marksOf(chart(data, { numbers: false }), measure).points, "line");
   assert.deepEqual(bars(newData(weighted.columns.slice(0, 2))), []);
   const [first] = bars(weighted);
   const { yMin, yMax } = chart(weighted).view;
@@ -111,10 +114,36 @@ test("the points in the plane lie below every curve, and no number of an axis li
   engine.dispose();
 });
 
+test("names of columns are no factors, and the upright axis keeps its numbers beside x = 0", async () => {
+  const names = (labels: string[]) => only(marksOf(chart(newData(boyle.columns, "", labels)), measure).picture, "text").filter((m) => !/^\d+$/.test(m.text)).map((m) => m.text);
+  assert.deepEqual(names(["x", "y"]), ["x", "y"]);
+  assert.deepEqual(names(["t", "T"]), ["x", "(t)", "y", "(T)"]);
+  assert.deepEqual(names(["V (ml)", "P"]), ["x", ",", "V (ml)", "y", "(P)"]);
+
+  // 40/x from 1 to 20: x = 0 and the pole of the law lie shortly before the points.
+  const x = Array.from({ length: 20 }, (_, i) => i + 1);
+  const data = newData([x, x.map((v) => 40 / v)]);
+  const engine = wasmEngine();
+  for (let width = 420; width <= 1120; width += 50) {
+    const of = { width, height: 560 };
+    const view = viewOfPoints(extentOf(data), of, 13);
+    const zero = (-view.xMin / (view.xMax - view.xMin)) * width;
+    const mask = new Uint8Array(width * 560);
+    mark(mask, of, await engine.plot({ equation: "y = 40/x", view, depth: 10, tiles: false }), view, 1);
+    const occupancy = new Occupancy(mask, of, 1);
+    for (const live of ["rest", undefined] as const) {
+      const texts = only(marksOf(chart(data, { size: of, view, live }), measure, occupancy.free.bind(occupancy)).picture, "text").filter((m) => /^\d+$/.test(m.text) && m.y < 520);
+      assert.ok(texts.filter((m) => m.y < 280).length >= 2, `${width}, ${live}: ${texts.map((m) => `${m.text} at ${m.y}`)}`);
+      for (const m of texts) assert.ok(m.x > zero + 4 || m.x + measure(m.text, m.size) < zero - 4, `${m.text} on the axis at ${width}`);
+    }
+  }
+  engine.dispose();
+});
+
 test("the strip shows the deviations of the engine, and the sign of a point is a second ring", () => {
   const residuals = boyle.columns[0].map((_, i) => (i === 3 ? -0.7 : 0.1));
-  const { picture, strip } = marksOf(chart(boyle, { strip: 100, residuals, suspect: 3, picked: 5 }), measure);
-  const rings = only(picture, "ring");
+  const { points, strip } = marksOf(chart(boyle, { strip: 100, residuals, suspect: 3, picked: 5 }), measure);
+  const rings = only(points, "ring");
   assert.deepEqual([rings.length, rings.filter((m) => m.colour === "bad").length, rings.filter((m) => m.fill === "ink").length], [26, 1, 1]);
   const dots = only(strip, "ring").filter((m) => m.fill !== null);
   assert.equal(dots.length, 25);
@@ -127,6 +156,20 @@ test("the strip shows the deviations of the engine, and the sign of a point is a
   assert.ok(only(weighted.strip, "text").some((m) => m.text === "(y \u2212 f)/\u03c3"));
   // No scale is made up if there is no deviation at all.
   assert.deepEqual(only(marksOf(chart(boyle, { strip: 100, residuals: residuals.map(() => 0) }), measure).strip, "text").map((m) => m.text), ["y \u2212 f"]);
+  // The name of the strip lies on no point: here the first deviation is the largest, and then all places but one are taken.
+  const named = (residuals: number[], data = boyle, more: Partial<Chart> = {}) => only(marksOf(chart(data, { strip: 100, residuals, ...more }), measure).strip, "text").find((m) => m.math);
+  const close = { ...chart(boyle).view, xMin: 11 };
+  const px = (x: number) => ((x - close.xMin) / (close.xMax - close.xMin)) * size.width;
+  for (const first of [-0.9, 0.9]) {
+    const ends = boyle.columns[0].map((x) => (x <= 13 ? first : 0.01 * first));
+    const name = named(ends, boyle, { view: close })!;
+    // Each of the two long stems lies beside the name or on the other side of the line.
+    for (const x of [12, 13].map(px)) assert.ok(x < name.x - 4 || x > name.x + measure(name.text, name.size) + 4 || (name.y - 50) * first > 0, `${first}: the name at ${name.x}, ${name.y}, a point at ${x}`);
+  }
+  const many = Array.from({ length: 60 }, (_, i) => 11.2 + i * 0.63);
+  const crowded = newData([many, many.map(() => 60)]);
+  const full = named(many.map((_, i) => (i % 2 ? 0.95 : -0.95)), crowded, { view: close });
+  assert.equal(full, undefined, "without a free place it is left out");
   assert.deepEqual([0.7, 1, 0.21, 30, 1e-9].map(roundUp), [1, 1, 0.5, 50, 1e-9]);
   assert.deepEqual([150, 300, 900].map(stripIn), [0, 60, 120]);
 });

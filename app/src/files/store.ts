@@ -1,5 +1,5 @@
 /** What stays on the device between two starts. Private windows may refuse it; then nothing is kept. */
-export type Key = "settings" | "project" | "history" | "recent";
+export type Key = "settings" | "project" | "history" | "recent" | "rows";
 
 export function load(key: Key): string | null {
   try {

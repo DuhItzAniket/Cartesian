@@ -51,13 +51,25 @@
     requestAnimationFrame(() => void go(wanted.row, wanted.column));
   });
 
+  function remove(row: number) {
+    table.removeRow(row);
+    void tick().then(() => go(row, 0));
+  }
+  function type(field: HTMLInputElement, row: number, column: number) {
+    // The field shows what was read, also if the table had that already.
+    field.value = table.type(row, column, field.value);
+  }
   function key(e: KeyboardEvent, row: number, column: number) {
+    if (e.altKey && e.key === "Delete" && row < table.rows.length) {
+      e.preventDefault();
+      return remove(row);
+    }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const by = e.key === "Enter" ? (e.shiftKey ? -1 : 1) : { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
     if (!by) return;
     e.preventDefault();
     const field = e.currentTarget as HTMLInputElement;
-    table.type(row, column, field.value);
+    type(field, row, column);
     // The next row may be new.
     void tick().then(() => go(row + by, column));
   }
@@ -108,13 +120,14 @@
               aria-label="{letters[c]}, row {r + 1}"
               aria-invalid={isWrong(row?.[c] ?? "") || (r === refused && c === 2)}
               value={row?.[c] ?? ""}
-              onchange={(e) => table.type(r, c, e.currentTarget.value)}
+              onchange={(e) => type(e.currentTarget, r, c)}
               onkeydown={(e) => key(e, r, c)}
               onpaste={(e) => paste(e, r, c)}
             />
           {/each}
           {#if active === r && row && r < table.rows.length}
-            <IconButton icon="close" label="Delete row {r + 1}" onclick={() => { table.removeRow(r); void tick().then(() => go(r, 0)); }} />
+            <!-- Tab goes from one number to the next, and the keyboard has Alt and Delete. -->
+            <IconButton icon="close" label="Delete row {r + 1}" shortcut="Alt Delete" tabbed={false} onclick={() => remove(r)} />
           {/if}
         </div>
       {/each}

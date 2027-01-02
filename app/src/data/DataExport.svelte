@@ -19,7 +19,7 @@
   import type { ViewProps } from "../views.ts";
   import { chartOf } from "./chart.ts";
   import { chartSvg, tableCsv } from "./figure.ts";
-  import { stripIn } from "./marks.ts";
+  import { MOST_RINGS, stripIn } from "./marks.ts";
   import { DataPainter, measure } from "./paint.ts";
 
   /** The picture as a figure, or the table with the deviations of the chosen law. */
@@ -68,7 +68,7 @@
     const claim = laws.state.kind === "found" && law ? laws.line.claim : null;
     const weighted = data.columns.length > 2;
     return [
-      `${data.name}, ${count(data.columns[0].length, "point")}${weighted ? " with standard uncertainties" : ""}.`,
+      `${data.name}, ${count(data.columns[0].length, "point")}${weighted ? ` with standard uncertainties${data.columns[0].length > MOST_RINGS ? ", bars not drawn" : ""}` : ""}.`,
       law && withCurve ? (laws.closest ? `Dotted: ${lineOf(law.tree)}, which does not describe the data.` : `Curve: ${lineOf(law.tree)}${claim ? ` (${claim.word}: ${restText(claim.rest)})` : ""}; paler outside the points.`) : "",
       law && withStrip ? `Below: y \u2212 f(x)${weighted ? ", divided by the uncertainty" : ""}.` : "",
       seen ? `View: ${rangeText(seen.view)}.` : "",

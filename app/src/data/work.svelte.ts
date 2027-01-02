@@ -93,10 +93,12 @@ export class LawsWork {
     return {
       claim: claim(),
       about: "",
-      work: state.kind === "searching" ? { name: "Searching for laws", share: state.share, stop: () => this.stop() } : null,
+      // The button that stops it stands in the sheet.
+      work: state.kind === "searching" ? { name: "Searching for laws", share: state.share } : null,
       act: (action) => {
         if (action === "closest") this.askClosest();
         else if (action === "end") this.end();
+        else if (action === "resume") void this.find();
       },
     };
   }

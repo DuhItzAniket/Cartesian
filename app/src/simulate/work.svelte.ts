@@ -1,5 +1,5 @@
 import { faultClaim, runClaim, UNREAD, type Claim } from "../claims.ts";
-import { PlotError, type Engine, type FormulaNode, type RunRequest, type System, type SystemReading } from "../engine/types.ts";
+import { NOT_LOADED, PlotError, type Engine, type FormulaNode, type RunRequest, type System, type SystemReading } from "../engine/types.ts";
 import type { LineContent, Work } from "../line.ts";
 import type { Covered } from "../plot/annotations.ts";
 import { gridStep, type Size } from "../plot/view.ts";
@@ -297,8 +297,14 @@ export class SimulationWork {
     this.#onTime();
   }
   goOn(): void {
+    const [failed, wanted] = [this.#fault !== null, this.#wanted];
     this.#begin();
+    if (failed && wanted) this.#follower.start(wanted);
     this.#follower.resume();
+  }
+  /** There is a connection again, for which the engine has waited. */
+  retry(): void {
+    if (this.#open && this.#fault === NOT_LOADED) this.goOn();
   }
 
   /** Another project is shown. `saved` is the state of its run, which then goes on where it was. */

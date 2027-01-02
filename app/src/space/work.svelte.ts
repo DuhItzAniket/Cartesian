@@ -456,6 +456,7 @@ export class SpaceWork {
   resume(id: number): void {
     this.#stopped = new Set([...this.#stopped].filter((s) => s !== id));
     this.#wanted.delete(id);
+    if (this.#shapes.get(id)?.result instanceof PlotError) this.#shapes = new Map([...this.#shapes].filter(([s]) => s !== id));
     this.#session.follow();
   }
 }

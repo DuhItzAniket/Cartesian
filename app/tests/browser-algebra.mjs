@@ -102,7 +102,7 @@ export const algebraFlows = {
     assert.equal(await plain(steps.first()), "F=x2+2x-(2x+9-y2)");
     assert.match(await plain(steps.nth(1)), /^x2\+2x\+\(-\(2x\+9-y2\)\)a-b=a\+\(-b\)$/);
     assert.match(await plain(steps.last()), /^x2-9\+y2/);
-    const sentence = block(page).getByText(`${count} steps, replayed by this application, not by Lean.`);
+    const sentence = block(page).getByText("Replayed by this application, not by Lean.");
     await sentence.waitFor();
     await honest(page);
     await settled(page);
@@ -263,8 +263,8 @@ export const algebraSingle = {
       await page.keyboard.press("Tab");
       order.push(await focused());
     }
-    assert.deepEqual(order, ["Close", "7 steps", "Replace", "Add"]);
-    for (let i = 0; i < 2; i++) await page.keyboard.press("Shift+Tab");
+    assert.deepEqual(order, ["7 steps", "Replace", "Add", "Close"]);
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     await block(page).getByRole("button", { name: "Show 3 more steps" }).waitFor();
     // Escape closes the block from anywhere in it, and the keys go on where they were.
@@ -280,6 +280,52 @@ export const algebraSingle = {
     await until("the derivative", async () => (await focused()) === "Derivative of equation 1");
     assert.equal(await result(page), "dydx=2x");
     await finish(t);
+  },
+
+  async "algebra: a long result is seen whole at every size, the fold moves no button, and a form that is longer on paper is none"() {
+    for (const size of ["computer", "tablet", { width: 900, height: 700 }, "phone", "small-phone"]) {
+      const t = await open(size);
+      const { page, press } = t;
+      const where = JSON.stringify(size);
+      await add(t, "(x^2 + y^2 - 1)^3 = x^2 y^3 + sin(3x) e^(-x/2) + 4x - x - 3x + 0 y");
+      await settled(page);
+      await choose(t, 1, "Simplify");
+      await fold(page).waitFor();
+      const shown = block(page).getByTestId("result");
+      assert.equal(await shown.evaluate((e) => e.classList.contains("goes-on") || e.scrollWidth > e.clientWidth + 1), false, `${where}: ${await plain(shown)}`);
+      const write = async (text) => {
+        await edit(t, 1, text);
+        await field(page, 1).press("Escape");
+        await settled(page);
+      };
+      await press(block(page).getByRole("button", { name: "Close" }));
+      await write("y = x^2 sin(3x) e^(-x/2) + ln x");
+      await choose(t, 1, "Derivative");
+      await fold(page).waitFor();
+      await settled(page);
+      assert.equal(await block(page).getByTestId("result").evaluate((e) => e.classList.contains("goes-on")), false, where);
+      // An upright d beside a slanted letter, no fraction in an exponent, and no minus that leads a numerator.
+      const form = await block(page).getByTestId("result").evaluate((e) => ({
+        upright: [...e.querySelectorAll("mfrac mi[mathvariant=normal]")].map((m) => m.textContent).join(),
+        raised: e.querySelectorAll("msup > :last-child mfrac, msup > :last-child .frac").length,
+        led: [...e.querySelectorAll("mfrac > :first-child")].filter((m) => /^[\s\u2061\u2062]*\u2212/.test(m.textContent)).length,
+      }));
+      assert.deepEqual(form, { upright: "d,d", raised: 0, led: 0 }, where);
+      const replace = block(page).getByRole("button", { name: "Replace" });
+      const place = async () => {
+        const [a, b] = [await replace.boundingBox(), await block(page).getByTestId("result").boundingBox()];
+        return [a.x - b.x, a.y - b.y].map(Math.round);
+      };
+      const before = await place();
+      await press(fold(page));
+      await block(page).getByRole("button", { name: "Copy as LaTeX" }).waitFor();
+      assert.deepEqual(await place(), before, `${where}: the button stays beside the result`);
+      await write("(x^2+y^2-1)^3 = x^2 y^3 + (x+y)^2 - x^2 - 2x y - y^2");
+      await choose(t, 1, "Simplify");
+      await block(page).getByText("No shorter form found").first().waitFor();
+      assert.equal(await block(page).getByRole("button", { name: "Replace" }).count(), 0);
+      await finish(t);
+    }
   },
 
   async "algebra: long work has a sign and Stop, and the engine goes on afterwards"() {

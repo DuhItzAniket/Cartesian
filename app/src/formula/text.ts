@@ -10,7 +10,8 @@ export function lineOf(node: FormulaNode): string {
     case "scientific":
       return `${node[1]}·10^${node[2].replace("-", "\u2212")}`;
     case "name":
-      return node[2] === null ? node[1] : `${node[1]}_${node[2]}`;
+      // θ_1″ and not θ″_1: the index belongs to the letter.
+      return node[2] === null ? node[1] : node[1].replace(/([\u2032-\u2034\u2057]*)$/u, `_${node[2]}$1`);
     case "sign":
       return node[1] === "," ? ", " : ` ${node[1]} `;
     case "times":

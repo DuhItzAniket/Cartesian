@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { extentOf } from "../src/data/data.ts";
-import { decodeTable, proposeColumns, readNumber, readTable, TableError, takeColumns, type Table } from "../src/data/table.ts";
+import { decodeTable, isAmbiguous, proposeColumns, readNumber, readTable, TableError, takeColumns, type Table } from "../src/data/table.ts";
 import { readProject, writeProject } from "../src/project/format.ts";
 import { newProject } from "../src/project/project.ts";
 
@@ -91,6 +91,16 @@ test("missing values leave out a row and nothing else", () => {
   const swapped = takeColumns(three, [2, 0]);
   assert.deepEqual([swapped.data.columns, swapped.data.labels, swapped.leftOut], [[[5, 6], [1, 3]], ["z", "x"], [2]]);
   assert.throws(() => takeColumns(readTable("1 2 NA\n3 4 NA\nNA NA 5"), [0, 2]), /No row has a number in every chosen column/);
+});
+
+test("signs for a missing value, and words that somebody has to see", () => {
+  for (const sign of ["---", "--", "\u2014", ".", "?", "*", "N/A", ""]) assert.deepEqual(columns(`1;2\n${sign};3\n4;5`), [[1, null, 4], [2, 3, 5]], sign);
+  const text = "V;P\n1;2\n3;off\n4;5\n6;7\n";
+  refused(text, 3, /"off" is not a number/);
+  assert.deepEqual(readTable(text, undefined, true).columns, [[1, 3, 4, 6], [2, null, 5, 7]]);
+  // A number with the other decimal sign is no word.
+  assert.throws(() => readTable("1,5;2\n2.5;3", undefined, true), /has a point/);
+  assert.deepEqual(["1,234", "12,345,678", "1,5", "1234"].map(isAmbiguous), [true, false, false, false]);
 });
 
 test("a third column is proposed as uncertainties only if it can be one", () => {

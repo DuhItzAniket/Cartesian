@@ -19,6 +19,19 @@ pub struct Condition {
 }
 
 impl Condition {
+    /// It holds nowhere, like 0 ≠ 0 for x/0: the formula has no value at all.
+    pub(super) fn is_impossible(&self) -> bool {
+        Tape::try_compile(&self.of, &[]).is_ok_and(|tape| {
+            let (range, _, domain) = tape.eval_interval_decorated(&[]);
+            domain == Domain::Everywhere
+                && match self.must {
+                    Must::NotZero => range.lo == 0.0 && range.hi == 0.0,
+                    Must::Positive => range.hi <= 0.0,
+                    Must::NotNegative => range.hi < 0.0,
+                }
+        })
+    }
+
     /// At least 0 and not 0 is positive.
     fn and(&mut self, must: Must) {
         if self.must != must {

@@ -54,10 +54,11 @@
 </li>
 
 <style>
-  /* A slider begins where the formulas begin. Long names push it to the right. */
+  /* A slider begins where the formulas begin. Long names push it to the right. The field has room for the six digits of a
+     constant that was found, and the same whatever is in it, so that no slider changes its length while it moves. */
   .param {
     display: grid;
-    grid-template-columns: minmax(2.125rem, auto) minmax(0, 1fr) 5.25rem;
+    grid-template-columns: minmax(2.125rem, auto) minmax(0, 1fr) 7rem;
     align-items: center;
     min-height: max(var(--ctl), calc(40px * var(--gap)));
     padding: 0 16px;

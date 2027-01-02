@@ -1,8 +1,9 @@
+import { tick } from "svelte";
 import type { Command } from "../commands.ts";
 import type { Session } from "../session.svelte.ts";
 import { extentOf } from "./data.ts";
-import { viewOn, zoomed } from "./frame.ts";
-import { roomFor } from "./marks.ts";
+import { zoomed } from "./frame.ts";
+import { viewOfPoints } from "./marks.ts";
 
 /** True from the commit in which the view works. Then the page has its tab. */
 export const ready: boolean = true;
@@ -10,7 +11,7 @@ export const ready: boolean = true;
 /** What is seen now: the view that somebody chose, or all points. Null without data or before the picture has a size. */
 export function viewOfData(session: Session, size = session.laws.picture.seen?.size, fontSize = 13, buttons = false) {
   const { data, dataView } = session.project;
-  return dataView ?? (data && size ? viewOn(extentOf(data), size, roomFor(fontSize, buttons)) : null);
+  return dataView ?? (data && size ? viewOfPoints(extentOf(data), size, fontSize, buttons) : null);
 }
 export const lookAtData = (session: Session, dataView: Session["project"]["dataView"], group: string | null = null) => session.change({ ...session.project, dataView }, group);
 
@@ -39,7 +40,10 @@ export function commands(session: Session): Command[] {
 
 export function drawLaw(session: Session, index = session.laws.chosen): void {
   const id = session.laws.draw(index);
-  if (id !== null) session.select(id);
+  if (id === null) return;
+  session.select(id);
+  // The button with which it began belongs to the other picture.
+  void tick().then(() => document.querySelector<HTMLElement>('ul[aria-label="Equations"] > [aria-current="true"] .formula')?.focus());
 }
 
 /** The tools beside the picture by the `id` of their command; null is a gap. `few` are the two that lie over it on phones. */

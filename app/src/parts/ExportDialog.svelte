@@ -77,7 +77,10 @@
     const how = [...kinds].join("; ");
     return [
       `${curves.length > 1 ? "Curves" : "Curve"} ${joined ?? ""}${values.length > 0 ? `, with ${values.join(", ")}` : ""}.`,
+      curves.some((c) => c.result.markedCells > 0) ? "Every point of a curve in the view lies inside its line." : "",
+      curves.some((c) => c.result.uncertainCells > 0) ? "Thin: undecided, may have no value." : "",
       tiles && session.tiles ? `Tinted tiles contain no point of curve ${session.tiles.number}; + and \u2212 give the sign of left minus right side.` : "",
+      tiles && tiles.undefinedTiles > 0 ? "Hatched: no value." : "",
       data && withPoints ? `Points: ${data.name}, ${count(data.columns[0].length, "pair")}.` : "",
       `View: x ${x[0]} to ${x[1]}, y ${y[0]} to ${y[1]}.`,
       `${how.charAt(0).toUpperCase()}${how.slice(1)}, Ordinate ${session.engineVersion}.`,

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NativeEngine } from "../src/engine/native-engine.ts";
-import { PlotError, type Engine, type ErrorKind } from "../src/engine/types.ts";
+import { NOT_LOADED, PlotError, type Engine, type ErrorKind } from "../src/engine/types.ts";
 import { WasmEngine } from "../src/engine/wasm-engine.ts";
 import { WasmModule } from "../src/engine/wasm-module.ts";
 import { ask, FakeWorker, fakeInvoke, plotDirectly, settled, wasmEngine, wasmModule } from "./helpers.ts";
@@ -146,6 +146,25 @@ test("WebAssembly: a formula is read while plots run, and several plots run at t
   }
   assert.deepEqual((await Promise.all(plots)).map((r) => r.settings.equation), ["x = 1", "x = 2", "x = 3"]);
   assert.equal(FakeWorker.all.length, 3);
+});
+
+test("WebAssembly: the other workers are opened after the first answer, and a script that did not come says so", async () => {
+  FakeWorker.all.length = 0;
+  const engine = new WasmEngine(async () => wasmModule, () => new FakeWorker(false), 2, true);
+  await engine.read("x = y");
+  assert.equal(FakeWorker.all.length, 1);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal(FakeWorker.all.length, 5, "one for plots, shapes, laws and runs each");
+  await engine.laws({ columns: [[1, 2, 3, 4, 5], [2, 4, 6, 8, 11]] });
+  assert.equal(FakeWorker.all.length, 5);
+  engine.dispose();
+  // The browser tells nothing about a script that it could not load.
+  const without = new WasmEngine(async () => wasmModule, () => {
+    const worker = new FakeWorker(true);
+    setTimeout(() => worker.onerror?.call(worker as never, {} as ErrorEvent));
+    return worker;
+  });
+  await assert.rejects(without.read("x = y"), { message: NOT_LOADED });
 });
 
 test("WebAssembly: a module that could not be loaded is loaded again for the next request", async () => {

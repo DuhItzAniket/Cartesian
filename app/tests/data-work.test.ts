@@ -76,6 +76,32 @@ test("only whole rows are points, and uncertainties count when every row has one
   assert.deepEqual([host.project.data, table.rows], [null, []]);
 });
 
+test("a comma is seen as it was read, and rows that lack a number survive the end of the application", () => {
+  const { host, table } = page();
+  assert.equal(table.type(0, 1, "1,234"), "1.234");
+  assert.equal(host.said.at(-1)!.text, "1,234 was read as 1.234.");
+  assert.equal(table.type(0, 0, "1,5"), "1.5");
+  assert.equal(host.said.length, 1, "1,5 can be read in one way only");
+  assert.deepEqual([table.rows, host.project.data!.columns], [[["1.5", "1.234", ""]], [[1.5], [1.234]]]);
+  assert.ok(table.paste(1, 1, "2,345\n3,456\n"));
+  assert.deepEqual([table.rows.map((r) => r[1]), host.said.at(-1)!.text], [["1.234", "2.345", "3.456"], "2,345 was read as 2.345."]);
+
+  const kept = JSON.parse(JSON.stringify(table.unfinished));
+  assert.equal(kept.rows.length, 3);
+  const again = page(host.project);
+  assert.equal(again.table.rows.length, 1);
+  again.table.bring(kept);
+  again.laws.follow();
+  assert.deepEqual(again.table.rows, table.rows);
+  // Rows of another project, and damaged ones, change nothing.
+  const other = page({ ...host.project, data: newData([[1], [2]]) });
+  for (const wrong of [kept, null, { rows: [[1, 2, 3]] }, { rows: "no" }]) other.table.bring(wrong);
+  assert.deepEqual(other.table.rows, [["1", "2", ""]]);
+  again.table.removeRow(1);
+  again.table.removeRow(1);
+  assert.equal(again.table.unfinished, null);
+});
+
 test("tables from elsewhere are asked about unless they can be read in one way", () => {
   const { host, table } = page();
   assert.ok(table.take("run 7.csv", "V,P\nml,kPa\n1,2\n3,4\n"));
@@ -93,6 +119,10 @@ test("tables from elsewhere are asked about unless they can be read in one way",
   assert.deepEqual([host.said[0].text, host.said[0].undoTo === first], ["b.csv replaced run 7.csv.", true]);
   assert.ok(!table.take("c.csv", "1,2\nabc,3"));
   assert.match(host.said[1].text, /^c\.csv: Line 2: "abc" is not a number\./);
+  // With enough whole rows somebody sees what a word costs.
+  const last = host.project;
+  assert.ok(table.take("d.csv", "1,2\nabc,3\n3,4\n5,6"));
+  assert.ok(table.asked!.table.columns[0][1] === null && host.project === last && host.said.length === 2);
   table.use(takeColumns(readTable("1,2\n3,\n4,5"), [0, 1]));
   assert.deepEqual(table.leftOut, [2]);
   table.type(0, 0, "9");

@@ -2180,6 +2180,95 @@ const single = {
     await context.close();
   },
 
+  async "without a network after the start every picture still computes, and what did not come is asked for again"() {
+    for (const early of [false, true]) {
+      const context = await browser.newContext({ viewport: sizes.computer });
+      const page = await context.newPage();
+      await page.goto(address);
+      await page.getByRole("button", { name: /A circle/ }).click();
+      await until("the first plot", async () => (await plot(page).getAttribute("data-ready")) === "true");
+      const go = (name) => page.getByRole("radio", { name, exact: true }).click();
+      const word = () => page.locator("[data-test=line] .word").innerText().catch(() => "");
+      if (!early) await page.waitForTimeout(1500);
+      else {
+        // The scripts of the other workers never come, as where the connection is lost at once.
+        await page.evaluate(() => {
+          const Real = window.Worker;
+          window.Worker = function (...a) {
+            if (!window.cut) return new Real(...a);
+            const worker = new EventTarget();
+            Object.assign(worker, { postMessage() {}, terminate() {} });
+            setTimeout(() => worker.onerror?.({}));
+            return worker;
+          };
+          window.cut = true;
+        });
+      }
+      await context.setOffline(true);
+      await go("Space");
+      await add({ page, press: (l) => l.click() }, "z = x y");
+      if (early) {
+        await page.getByText("The engine could not be loaded. Is there a connection?").first().waitFor();
+        await page.getByRole("button", { name: "Try again" }).waitFor();
+        await page.evaluate(() => (window.cut = false));
+        await context.setOffline(false);
+        await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      }
+      await until("the surface", async () => (await word()) === "Measured");
+      await go("Simulate");
+      await page.getByRole("button", { name: /^Orbit/ }).click();
+      await until("the run", async () => (await word()) === "Measured");
+      await go("Data");
+      await page.getByRole("button", { name: /^Boyle 1662/ }).click();
+      await page.getByRole("button", { name: "Find law", exact: true }).click();
+      await until("the law", async () => (await word()) === "Measured");
+      await context.close();
+    }
+  },
+
+  async "looking at other pictures is no step of Undo, and the keyboard keeps its place after a deletion"() {
+    const t = await open("computer");
+    const { page } = t;
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    const go = (name) => page.getByRole("radio", { name, exact: true }).click();
+    const chosen = () => page.getByRole("radio", { checked: true }).first().innerText();
+    await go("Space");
+    await go("Plane");
+    assert.ok(await undo.isDisabled(), "nothing was done yet");
+    await add(t, "y = x^2");
+    await settled(page);
+    for (const name of ["Space", "Simulate", "Data"]) await go(name);
+    await undo.click();
+    await until("the plane", async () => /Plane/.test(await chosen()));
+    assert.equal(await page.getByRole("button", { name: /^Edit equation 1/ }).count(), 0, "one step takes the equation back");
+    await go("Data");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await until("the plane again", async () => /Plane/.test(await chosen()));
+    assert.equal(await page.getByRole("button", { name: /^Edit equation 1/ }).count(), 1);
+
+    await add(t, "x^2 + y^2 = 4");
+    await add(t, "y = 2x");
+    await settled(page);
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+    for (const [n, next] of [[2, /^Edit equation 2: y = 2x/], [2, /^Edit equation 1: y = x/], [1, /^(Type an equation|Equation 1)$/]]) {
+      await page.getByRole("button", { name: `More for equation ${n}` }).focus();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await until(`the focus after equation ${n}`, async () => next.test(await focused()));
+    }
+    // The same in a system.
+    await go("Simulate");
+    await page.getByRole("button", { name: /^Orbit/ }).click();
+    await settled(page);
+    await page.getByRole("button", { name: "More for formula 5" }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await until("the focus after a formula", async () => /^Edit formula 4/.test(await focused()));
+    await finish(t);
+  },
+
   async "the examples are a dialog with the pictures of all four kinds, and closing it changes nothing"() {
     for (const size of ["computer", "phone"]) {
       const t = await open(size);

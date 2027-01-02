@@ -18,6 +18,7 @@
   import Sign from "./Sign.svelte";
   import { equationMenu } from "./equation-menu.ts";
   import { fade } from "./fade.ts";
+  import { focusEntry } from "./focus.ts";
 
   interface Props {
     session: Session;
@@ -65,6 +66,13 @@
   function send(place: "plane" | "space") {
     session.send(id, place);
     void tick().then(() => document.querySelector<HTMLElement>("[role=application]")?.focus());
+  }
+
+  /** The next entry gets the focus, which would else be lost with the menu. */
+  function gone() {
+    // It is still in the page, and no longer in the project.
+    const list = row?.parentElement;
+    void focusEntry(list, [...(list?.children ?? [])].indexOf(row!));
   }
 
   /** Leaves the field open while the focus moves to a proposal or a button of the same row. */
@@ -152,7 +160,7 @@
         <span class="noted" role="img" aria-label="Note: {noted}" title={noted} data-test="noted"><Icon name="info" size={18} /></span>
       {/if}
       {@render evidence()}
-      <Menu label="More for {shape ? "shape" : "equation"} {number}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches)} />
+      <Menu label="More for {shape ? "shape" : "equation"} {number}" items={equationMenu(session, equation, !matchMedia("(pointer: coarse)").matches, gone)} />
     </div>
     {#if shape && session.shapeShown?.id === id}<div class="block"><ShapeControls {session} /></div>{/if}
   {/if}

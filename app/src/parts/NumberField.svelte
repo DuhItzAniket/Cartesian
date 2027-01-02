@@ -1,3 +1,17 @@
+<script lang="ts" module>
+  const ruler = document.createElement("canvas").getContext("2d")!;
+
+  /** As many digits as fit, with dots behind them, never the point as the last one, and with the power of ten. */
+  function shortened(number: string, fits: (text: string) => boolean): string {
+    const [, digits, power] = /^(.*?)(e.*)?$/.exec(number)!;
+    for (let n = digits.length - 1; n > 0; n--) {
+      const short = `${digits.slice(0, n).replace(/\.$/, "")}\u2026${power ?? ""}`;
+      if (fits(short)) return short;
+    }
+    return number;
+  }
+</script>
+
 <script lang="ts">
   import { italics } from "../formula/letters.ts";
 
@@ -27,14 +41,20 @@
     const plain = t.trim().replace(/[\u2212\u2013]/g, "-").replace(",", ".");
     return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(plain) ? Number(plain) : Number.NaN;
   };
-  /** More digits than the field can show. Dots stand at its end then, and the tooltip has all of them. */
-  let long = $state(false);
-  let room = $state(0);
+  /** More digits than the field can show. Dots stand behind those that fit, and the tooltip has all of them. */
+  let box = $state.raw<DOMRectReadOnly>();
+  let focused = $state(false);
   let input = $state<HTMLInputElement>();
-  $effect(() => {
-    void [shown, room];
-    long = input !== undefined && input.scrollWidth > input.clientWidth;
+  const seen = $derived.by(() => {
+    if (focused || text !== null || !input || !box || box.width === 0) return shown;
+    const { width } = box;
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(input);
+    ruler.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    // The digits of the page have all one width, that of the zero.
+    const fits = (t: string) => ruler.measureText(t.replace(/\d/g, "0")).width <= width;
+    return fits(shown) ? shown : shortened(shown, fits);
   });
+  const long = $derived(seen !== shown);
   const wrong = $derived(text !== null && !Number.isFinite(parse(text)));
 
   function commit() {
@@ -64,12 +84,19 @@
   aria-label={label}
   aria-invalid={wrong}
   title={long ? shown : undefined}
-  value={shown}
+  value={seen}
   bind:this={input}
-  bind:clientWidth={room}
-  onfocus={(e) => e.currentTarget.select()}
+  bind:contentRect={box}
+  onfocus={(e) => {
+    focused = true;
+    e.currentTarget.value = shown;
+    e.currentTarget.select();
+  }}
   oninput={(e) => (text = e.currentTarget.value)}
-  onblur={commit}
+  onblur={() => {
+    commit();
+    focused = false;
+  }}
   onkeydown={key}
 /></span>
 
@@ -79,10 +106,6 @@
     display: block;
     flex: 1;
     min-width: 0;
-  }
-  /* Without it the digits that are seen would look like the whole number. */
-  input:not(:focus) {
-    text-overflow: ellipsis;
   }
   .unit::after,
   .letter::after {
